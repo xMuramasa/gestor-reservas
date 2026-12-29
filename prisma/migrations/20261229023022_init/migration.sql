@@ -138,8 +138,9 @@ END $$;
 GRANT USAGE ON SCHEMA public TO gestor_app;
 GRANT SELECT, INSERT ON "app_user" TO gestor_app;
 GRANT SELECT, INSERT, DELETE ON "session" TO gestor_app;
--- UPDATE is what taking a row lock requires.
-GRANT SELECT, INSERT, UPDATE ON "resource" TO gestor_app;
-GRANT SELECT, INSERT, UPDATE ON "reservation" TO gestor_app;
+-- Taking a row lock requires UPDATE on some column.
+GRANT SELECT, INSERT, UPDATE ("name") ON "resource" TO gestor_app;
+-- Never the ids: a change would cascade through the foreign keys into log entries.
+GRANT SELECT, INSERT, UPDATE ("status", "ends_at", "close_reason", "released_at") ON "reservation" TO gestor_app;
 -- Append-only: no UPDATE or DELETE.
 GRANT SELECT, INSERT ON "log_entry" TO gestor_app;

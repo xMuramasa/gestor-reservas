@@ -1,6 +1,6 @@
 # docker compose up --build            -> http://localhost:8080
-# docker compose run --rm race         -> double-booking test over HTTP
-# docker compose run --rm tests        -> unit and integration tests on a throwaway database
+# docker compose run --build --rm race -> double-booking test over HTTP
+# The test suites have their own file and database: compose.test.yaml
 
 x-locked-down: &locked-down
   read_only: true
@@ -63,30 +63,6 @@ services:
     networks: [internal]
     depends_on:
       app: { condition: service_healthy }
-
-  tests:
-    profiles: [tools]
-    build: { context: ., target: source }
-    command: ["sh", "-c", "bun run test && bun run test:integration"]
-    environment:
-      OWNER_DATABASE_URL: postgresql://postgres:test@db-test:5432/postgres
-      DATABASE_URL: postgresql://gestor_app:test@db-test:5432/postgres
-      APP_DB_PASSWORD: test
-    networks: [internal]
-    depends_on:
-      db-test: { condition: service_healthy }
-
-  db-test:
-    profiles: [tools]
-    image: postgres:19.0-alpine
-    environment: { POSTGRES_PASSWORD: test }
-    tmpfs: [/var/lib/postgresql]
-    networks: [internal]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
-      interval: 1s
-      timeout: 3s
-      retries: 30
 
 networks:
   internal: { internal: true }

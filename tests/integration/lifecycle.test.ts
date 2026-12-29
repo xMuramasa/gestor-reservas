@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   admin,
@@ -13,7 +14,7 @@ import {
 
 afterAll(() => db.$disconnect());
 
-const maintenance = { kind: "MAINTENANCE", reason: "Cambio de batería" };
+const maintenance = { kind: "MAINTENANCE", reason: "Cambio de batería" } as const;
 
 async function stateOf(client: Client, resourceId: string) {
   const query = new URLSearchParams({ from: inHours(-12).toISOString(), to: inHours(12).toISOString() });
@@ -103,6 +104,17 @@ describe("maintenance over existing bookings", () => {
     const cancelled = await db.reservation.findUniqueOrThrow({ where: { id: later.body.id } });
     expect(cancelled.status).toBe("CANCELLED");
   });
+
+  it("goes ahead when one of the bookings the admin agreed to displace is gone", async () => {
+    const resource = await newResource();
+    const [owner, boss] = await Promise.all([newUser(), admin()]);
+    const first = await book(owner, resource.id, inHours(1), inHours(2));
+    const second = await book(owner, resource.id, inHours(2), inHours(3));
+    await owner.request("POST", `/reservations/${second.body.id}/cancel`, {});
+    const displace = [first.body.id, second.body.id];
+    const result = await book(boss, resource.id, inHours(1), inHours(3), { ...maintenance, displace });
+    expect(result.status).toBe(201);
+  });
 });
 
 describe("maintenance pending release", () => {
@@ -136,6 +148,19 @@ describe("maintenance pending release", () => {
     expect((await stateOf(user, resource.id)).state).toBe("IN_MAINTENANCE");
     expect(await overlappingPairs(resource.id)).toBe(0);
   });
+
+  it("records an extension refused by another maintenance", async () => {
+    const { resource, user, boss, reservation } = await overdue();
+    await insert(resource.id, user.id, inHours(1), inHours(2), maintenance);
+    const { body } = await boss.request("POST", `/reservations/${reservation.id}/extend`, {
+      endsAt: inHours(4),
+    });
+    expect(body.error.code).toBe("OVERLAP");
+    const rejected = await db.logEntry.findMany({
+      where: { resourceId: resource.id, action: "RESERVATION_REJECTED" },
+    });
+    expect(rejected).toMatchObject([{ actorId: boss.id, reservationId: reservation.id, detail: "OVERLAP" }]);
+  });
 });
 
 describe("access", () => {
@@ -145,6 +170,15 @@ describe("access", () => {
     const { status, body } = await boss.request("GET", "/log?filter=rejected");
     expect(status).toBe(200);
     expect(body.entries.every((e: { action: string }) => e.action === "RESERVATION_REJECTED")).toBe(true);
+  });
+
+  it("cannot rewrite the log through the ids it points at", async () => {
+    const [resource, user] = [await newResource(), await newUser()];
+    const { body } = await book(user, resource.id, inHours(1), inHours(2));
+    // The foreign keys cascade, with the owner's permissions, to entries this role cannot update itself.
+    const renamed = db.reservation.update({ where: { id: body.id }, data: { id: randomUUID() } });
+    await expect(renamed).rejects.toThrow(/permission denied/);
+    expect(await db.logEntry.count({ where: { reservationId: body.id } })).toBe(1);
   });
 
   it("connects with a role that cannot rewrite the log, delete reservations or change tables", async () => {

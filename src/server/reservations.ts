@@ -38,7 +38,8 @@ function hashRequest(input: CreateReservation): string {
 
 /**
  * Makes sure `range` is free. An admin scheduling maintenance may displace usage, but only reservations they were
- * shown: anything booked after they opened the dialog sends them back to confirm the new list.
+ * shown: anything booked after they opened the dialog sends them back to confirm the new list. A booking that is gone
+ * by then does not, because what remains is part of what they agreed to.
  */
 async function clearRange(
   tx: Tx,
@@ -97,17 +98,28 @@ async function clearRange(
 }
 
 export function createReservations(db: Db) {
-  const logRejection = (actor: Viewer, input: CreateReservation, code: string) =>
-    db.logEntry.create({
-      data: {
-        action: "RESERVATION_REJECTED",
-        actorId: actor.id,
-        resourceId: input.resourceId,
-        startsAt: input.startsAt,
-        endsAt: input.endsAt,
-        detail: code,
-      },
-    });
+  interface Attempt {
+    resourceId: string;
+    reservationId?: string;
+    startsAt: Date | null;
+    endsAt: Date;
+  }
+
+  /** Records an attempt that lost against somebody else's reservation. Invalid requests are not recorded. */
+  async function recordingRejection<T>(actor: Viewer, attempt: Attempt, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      const rejection = isOverlapViolation(error) ? new AppError(409, "OVERLAP", { conflicts: [] }) : error;
+      if (rejection instanceof AppError && ["OVERLAP", "PENDING_RELEASE"].includes(rejection.code)) {
+        // Outside the transaction on purpose: that one was rolled back.
+        await db.logEntry.create({
+          data: { ...attempt, action: "RESERVATION_REJECTED", actorId: actor.id, detail: rejection.code },
+        });
+      }
+      throw rejection;
+    }
+  }
 
   async function create(
     actor: Viewer,
@@ -115,8 +127,10 @@ export function createReservations(db: Db) {
     idempotencyKey: string,
   ): Promise<{ reservation: ReservationView; replayed: boolean }> {
     const requestHash = hashRequest(input);
-    try {
-      return await withResourceLock(db, input.resourceId, async (tx, now) => {
+    const { resourceId, endsAt } = input;
+    const attempt = { resourceId, startsAt: input.startsAt, endsAt };
+    const booking = recordingRejection(actor, attempt, () =>
+      withResourceLock(db, resourceId, async (tx, now) => {
         const previous = await tx.reservation.findUnique({
           where: { userId_idempotencyKey: { userId: actor.id, idempotencyKey } },
           select: { ...reservationSelect, requestHash: true },
@@ -129,11 +143,11 @@ export function createReservations(db: Db) {
 
         const startsAt = resolveStart(input.startsAt, now);
         if (!startsAt) throw new AppError(400, "START_IN_PAST");
-        if (input.endsAt <= startsAt) throw new AppError(400, "END_NOT_AFTER_START");
+        if (endsAt <= startsAt) throw new AppError(400, "END_NOT_AFTER_START");
 
         const pending = await tx.reservation.findFirst({
           where: {
-            resourceId: input.resourceId,
+            resourceId,
             status: "ACTIVE",
             kind: "MAINTENANCE",
             releasedAt: null,
@@ -143,9 +157,9 @@ export function createReservations(db: Db) {
         });
         if (pending) throw new AppError(409, "PENDING_RELEASE");
 
-        const range = { startsAt, endsAt: input.endsAt };
+        const range = { startsAt, endsAt };
         await clearRange(tx, {
-          resourceId: input.resourceId,
+          resourceId,
           range,
           now,
           actor,
@@ -157,7 +171,7 @@ export function createReservations(db: Db) {
         const reservation = await tx.reservation.create({
           data: {
             ...range,
-            resourceId: input.resourceId,
+            resourceId,
             userId: actor.id,
             kind: input.kind,
             reason: input.reason || null,
@@ -171,23 +185,24 @@ export function createReservations(db: Db) {
             ...range,
             action: "RESERVATION_CREATED",
             actorId: actor.id,
-            resourceId: input.resourceId,
+            resourceId,
             reservationId: reservation.id,
             detail: input.reason || null,
           },
         });
         return { reservation, replayed: false };
-      });
-    } catch (error) {
+      }),
+    );
+    return booking.catch((error) => {
       // The same key used at the same moment on two different items: each holds its own lock, the index decides.
-      if (isUniqueViolation(error)) throw new AppError(422, "IDEMPOTENCY_KEY_REUSED");
-      const rejected = isOverlapViolation(error) ? new AppError(409, "OVERLAP", { conflicts: [] }) : error;
-      if (rejected instanceof AppError && ["OVERLAP", "PENDING_RELEASE"].includes(rejected.code)) {
-        // Outside the transaction on purpose: that one was rolled back.
-        await logRejection(actor, input, rejected.code);
-      }
-      throw rejected;
-    }
+      throw isUniqueViolation(error) ? new AppError(422, "IDEMPOTENCY_KEY_REUSED") : error;
+    });
+  }
+
+  async function resourceOf(id: string): Promise<string> {
+    const target = await db.reservation.findUnique({ where: { id }, select: { resourceId: true } });
+    if (!target) throw new AppError(404, "NOT_FOUND");
+    return target.resourceId;
   }
 
   /** Loads a reservation under its item's lock and checks that this person may do this right now. */
@@ -197,9 +212,7 @@ export function createReservations(db: Db) {
     action: ReservationAction,
     work: (tx: Tx, reservation: ReservationView, now: Date) => Promise<T>,
   ): Promise<T> {
-    const target = await db.reservation.findUnique({ where: { id }, select: { resourceId: true } });
-    if (!target) throw new AppError(404, "NOT_FOUND");
-    return withResourceLock(db, target.resourceId, async (tx, now) => {
+    return withResourceLock(db, await resourceOf(id), async (tx, now) => {
       const reservation = await tx.reservation.findUniqueOrThrow({
         where: { id },
         select: reservationSelect,
@@ -257,36 +270,45 @@ export function createReservations(db: Db) {
       });
     });
 
-  const extend = (actor: Viewer, id: string, input: ExtendInput) =>
-    act(actor, id, "extend", async (tx, r, now) => {
-      if (input.endsAt <= r.endsAt || input.endsAt <= now) throw new AppError(400, "END_NOT_AFTER_START");
-      await clearRange(tx, {
-        resourceId: r.resourceId,
-        range: { startsAt: r.endsAt, endsAt: input.endsAt },
-        now,
-        actor,
-        forMaintenance: true,
-        agreed: input.displace ?? [],
-        reason: input.reason,
-        ignoreId: id,
-      });
-      await tx.logEntry.create({
-        data: {
-          action: "MAINTENANCE_EXTENDED",
-          actorId: actor.id,
+  async function extend(actor: Viewer, id: string, input: ExtendInput) {
+    const attempt = {
+      resourceId: await resourceOf(id),
+      reservationId: id,
+      startsAt: null,
+      endsAt: input.endsAt,
+    };
+    return recordingRejection(actor, attempt, () =>
+      act(actor, id, "extend", async (tx, r, now) => {
+        if (input.endsAt <= r.endsAt || input.endsAt <= now) throw new AppError(400, "END_NOT_AFTER_START");
+        await clearRange(tx, {
           resourceId: r.resourceId,
-          reservationId: id,
-          startsAt: r.startsAt,
-          endsAt: input.endsAt,
-          detail: input.reason || null,
-        },
-      });
-      return tx.reservation.update({
-        where: { id },
-        data: { endsAt: input.endsAt },
-        select: reservationSelect,
-      });
-    });
+          range: { startsAt: r.endsAt, endsAt: input.endsAt },
+          now,
+          actor,
+          forMaintenance: true,
+          agreed: input.displace ?? [],
+          reason: input.reason,
+          ignoreId: id,
+        });
+        await tx.logEntry.create({
+          data: {
+            action: "MAINTENANCE_EXTENDED",
+            actorId: actor.id,
+            resourceId: r.resourceId,
+            reservationId: id,
+            startsAt: r.startsAt,
+            endsAt: input.endsAt,
+            detail: input.reason || null,
+          },
+        });
+        return tx.reservation.update({
+          where: { id },
+          data: { endsAt: input.endsAt },
+          select: reservationSelect,
+        });
+      }),
+    );
+  }
 
   const release = (actor: Viewer, id: string) =>
     act(actor, id, "release", async (tx, r, now) => {

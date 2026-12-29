@@ -23,6 +23,17 @@ FROM source AS migrate
 USER bun
 CMD ["sh", "-c", "bunx prisma migrate deploy && bun scripts/setup-db.ts"]
 
+# Playwright runs on Node. Only Chromium without a window is installed, a fraction of the official image.
+FROM node:26-slim AS e2e
+WORKDIR /app
+ENV CI=1 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+COPY --from=deps /app/node_modules ./node_modules
+RUN node_modules/.bin/playwright install --with-deps --only-shell chromium
+COPY package.json tsconfig.json playwright.config.ts ./
+COPY tests/e2e ./tests/e2e
+USER node
+CMD ["node_modules/.bin/playwright", "test", "--output", "/tmp/test-results"]
+
 # Two bundles and the runtime: no source, no node_modules, no CLI, no root.
 FROM base AS app
 ENV NODE_ENV=production

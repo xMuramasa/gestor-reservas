@@ -36,7 +36,7 @@ export const createReservationSchema = z
     endsAt: instant,
     reason: reason.optional(),
     /** Admin maintenance only: the exact reservations the admin saw and agreed to displace. */
-    displace: z.array(z.uuid()).max(500).optional(),
+    displace: z.array(z.uuid()).optional(),
   })
   .refine((v) => v.startsAt === null || v.endsAt > v.startsAt, {
     path: ["endsAt"],
@@ -54,7 +54,7 @@ export const cancelSchema = z.object({ reason: reason.optional() });
 export const extendSchema = z.object({
   endsAt: instant,
   reason: reason.optional(),
-  displace: z.array(z.uuid()).max(500).optional(),
+  displace: z.array(z.uuid()).optional(),
 });
 
 export const boardQuerySchema = z

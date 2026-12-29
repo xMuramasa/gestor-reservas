@@ -1,0 +1,51 @@
+# docker compose -f compose.test.yaml run --build --rm tests  -> unit, component and database tests
+# docker compose -f compose.test.yaml run --build --rm e2e    -> browser tests against the built app
+# docker compose -f compose.test.yaml down                    -> clean up
+#
+# The database lives in memory and nothing is published, so it can run next to compose.yaml.
+name: gestor-reservas-test
+
+x-env: &env
+  OWNER_DATABASE_URL: postgresql://gestor_owner:test@db:5432/gestor
+  DATABASE_URL: postgresql://gestor_app:test@db:5432/gestor
+  APP_DB_PASSWORD: test
+  SEED_DEMO: "false"
+
+services:
+  db:
+    image: postgres:19.0-alpine
+    environment: { POSTGRES_USER: gestor_owner, POSTGRES_PASSWORD: test, POSTGRES_DB: gestor }
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U gestor_owner -d gestor"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build: { context: ., target: source }
+    command: ["sh", "-c", "bun run test && bun run test:integration"]
+    environment: *env
+    depends_on:
+      db: { condition: service_healthy }
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment: *env
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    build: { context: ., target: app }
+    environment: *env
+    # Chrome only opens the name "app" over https, like the .app domain.
+    networks: { default: { aliases: [gestor] } }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  e2e:
+    build: { context: ., target: e2e }
+    environment: { BASE_URL: "http://gestor:8080" }
+    ipc: host
+    depends_on:
+      app: { condition: service_healthy }
