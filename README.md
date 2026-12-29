@@ -95,3 +95,8 @@ src/web/       interfaz en React
 scripts/       preparación de la base, datos de ejemplo y prueba de carrera
 tests/         unit, web, integration, e2e
 ```
+
+## Derechos
+
+© 2026 Martin Salinas. Desarrollado como prueba técnica. El autor conserva los derechos; se autoriza su uso solo para fines de
+evaluación. Las dependencias y los componentes de shadcn/ui mantienen sus propias licencias.
