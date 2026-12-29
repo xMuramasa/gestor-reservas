@@ -5,7 +5,7 @@ import { AppError } from "./errors.ts";
  * Runs `work` while holding a row lock on the resource, so every change to one item's schedule happens one at a time.
  *
  * The exclusion constraint alone already prevents double bookings, but not well: simultaneous inserts can deadlock
- * while checking it, and Postgres needs a second to break each deadlock. The lock removes that, and covers what the
+ * while checking it, and Postgres waits a second before it detects each one. The lock removes that, and covers what the
  * constraint cannot express: "no bookings while maintenance is pending release", displacing bookings and inserting
  * maintenance as one step, and answering repeated idempotent requests with the first result.
  *

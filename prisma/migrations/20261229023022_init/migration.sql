@@ -89,9 +89,6 @@ CREATE INDEX "reservation_resource_id_starts_at_idx" ON "reservation"("resource_
 -- CreateIndex
 CREATE UNIQUE INDEX "reservation_user_id_idempotency_key_key" ON "reservation"("user_id", "idempotency_key");
 
--- CreateIndex
-CREATE INDEX "log_entry_created_at_idx" ON "log_entry"("created_at");
-
 -- AddForeignKey
 ALTER TABLE "session" ADD CONSTRAINT "session_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "app_user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

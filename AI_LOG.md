@@ -80,7 +80,7 @@ Escribí los prompts en inglés. Aquí solo corregí ortografía, puntuación, g
 
 Afirmó que el bloqueo de fila solo servía para dar mejores mensajes, porque la restricción ya evitaba la doble reserva. Una prueba
 que se salta el bloqueo a propósito quedó detenida más de 30 segundos. El registro de Postgres mostró 49 *deadlocks*: las
-inserciones simultáneas se esperaban unas a otras al revisar la restricción, y Postgres tarda un segundo en resolver cada caso.
+inserciones simultáneas se esperaban unas a otras al revisar la restricción, y Postgres espera un segundo antes de detectar cada caso.
 Nunca hubo doble reserva, pero en producción se habría visto como una aplicación congelada.
 
 **Cambio:** el bloqueo pasó a ser parte del diseño, y la prueba que lo demuestra quedó en la suite.
@@ -134,6 +134,8 @@ formulario. En cuanto al resto:
 - Pedí una revisión de arquitectura y principios SOLID, que hicieron por separado los dos modelos. Coincidieron en lo principal: reglas
   escritas en más de un lugar. Una ya se contradecía: si la mantención caía sobre una reserva iniciada en ese mismo minuto, la
   pantalla decía que se cancelaría y el servidor la acortaba. Ahora ambos usan la misma función.
+- Pedí revisar `ARCHITECTURE.md` y el plan para escalar, escrito por la IA, tenía dos errores. Combinaba PgBouncer y `LISTEN/NOTIFY` sin
+  advertir que no funcionan juntos en modo de transacción, y proponía borrar claves de idempotencia que son una columna obligatoria.
 
 ## Cómo se verificó
 

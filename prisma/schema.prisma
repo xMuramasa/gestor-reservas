@@ -115,6 +115,5 @@ model LogEntry {
   resource      Resource?    @relation(fields: [resourceId], references: [id])
   reservation   Reservation? @relation(fields: [reservationId], references: [id])
 
-  @@index([createdAt])
   @@map("log_entry")
 }
