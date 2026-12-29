@@ -131,4 +131,6 @@ solicitudes inválidas, como una fecha pasada: siguen fuera, porque el registro 
 - **`docker compose run --rm race`:** 50 usuarios por HTTP y un solo ganador.
 - **Dos computadores en la misma red** pidiendo el mismo ítem en el mismo instante, 30 solicitudes cada uno: un ganador en cada una
   de las 4 rondas.
+- **A mano, con mi teléfono y mi MacBook**, confirmando a la vez en cada uno. En una ronda ganó `admin` y en la otra un usuario normal,
+  con menos de 50 ms entre la reserva y el rechazo. El registro muestra los dos intentos de cada ronda.
 - **Revisión en navegador**, hecha por la IA, en tamaño de escritorio y de teléfono, mirando capturas y no solo resultados.
