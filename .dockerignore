@@ -1,0 +1,8 @@
+node_modules
+dist
+.git
+src/server/generated
+test-results
+playwright-report
+*.md
+.env*

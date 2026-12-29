@@ -130,7 +130,18 @@ export function createApp(db: Db, options: { secureCookie: boolean }) {
     });
 
   return new Hono()
-    .use(secureHeaders())
+    .use(
+      secureHeaders({
+        // Only meaningful over https, like the Secure cookie.
+        strictTransportSecurity: options.secureCookie,
+        contentSecurityPolicy: {
+          defaultSrc: ["'self'"],
+          imgSrc: ["'self'", "data:"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          frameAncestors: ["'none'"],
+        },
+      }),
+    )
     .use("/api/*", bodyLimit({ maxSize: 64 * 1024 }))
     .route("/api", api)
     .notFound((c) => c.json({ error: { code: "NOT_FOUND" } }, 404))

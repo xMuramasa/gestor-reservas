@@ -1,0 +1,96 @@
+# docker compose up --build            -> http://localhost:8080
+# docker compose run --rm race         -> double-booking test over HTTP
+# docker compose run --rm tests        -> unit and integration tests on a throwaway database
+
+x-locked-down: &locked-down
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+x-owner-url: &owner-url postgresql://gestor_owner:${OWNER_DB_PASSWORD:-owner-local-only}@db:5432/gestor
+x-app-url: &app-url postgresql://gestor_app:${APP_DB_PASSWORD:-app-local-only}@db:5432/gestor
+
+services:
+  # Not published: only the containers on the internal network reach it.
+  db:
+    <<: *locked-down
+    image: postgres:19.0-alpine
+    user: postgres
+    environment:
+      POSTGRES_USER: gestor_owner
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:-owner-local-only}
+      POSTGRES_DB: gestor
+    volumes: [db-data:/var/lib/postgresql]
+    tmpfs: [/tmp, /var/run/postgresql]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U gestor_owner -d gestor"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    <<: *locked-down
+    build: { context: ., target: migrate }
+    environment:
+      OWNER_DATABASE_URL: *owner-url
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app-local-only}
+      SEED_DEMO: ${SEED_DEMO:-true}
+    networks: [internal]
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *locked-down
+    build: { context: ., target: app }
+    environment:
+      DATABASE_URL: *app-url
+    # Only this computer by default. HOST_BIND=0.0.0.0 opens it to the home network for the two-device test.
+    ports: ["${HOST_BIND:-127.0.0.1}:${PORT:-8080}:8080"]
+    networks: [internal, public]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  race:
+    <<: *locked-down
+    profiles: [tools]
+    build: { context: ., target: source }
+    user: bun
+    command: ["bun", "scripts/race.ts", "http://app:8080"]
+    networks: [internal]
+    depends_on:
+      app: { condition: service_healthy }
+
+  tests:
+    profiles: [tools]
+    build: { context: ., target: source }
+    command: ["sh", "-c", "bun run test && bun run test:integration"]
+    environment:
+      OWNER_DATABASE_URL: postgresql://postgres:test@db-test:5432/postgres
+      DATABASE_URL: postgresql://gestor_app:test@db-test:5432/postgres
+      APP_DB_PASSWORD: test
+    networks: [internal]
+    depends_on:
+      db-test: { condition: service_healthy }
+
+  db-test:
+    profiles: [tools]
+    image: postgres:19.0-alpine
+    environment: { POSTGRES_PASSWORD: test }
+    tmpfs: [/var/lib/postgresql]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+networks:
+  internal: { internal: true }
+  public:
+
+volumes:
+  db-data:
