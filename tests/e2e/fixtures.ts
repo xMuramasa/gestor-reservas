@@ -4,7 +4,7 @@ import { type APIRequestContext, test as base, expect, type Page } from "@playwr
 const HOUR = 3_600_000;
 export const inHours = (hours: number) => new Date(Date.now() + hours * HOUR);
 
-export interface TestItem {
+interface TestItem {
   id: string;
   /** Unique, so tests can run at the same time on the same database. */
   tag: string;

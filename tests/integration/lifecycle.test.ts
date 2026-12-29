@@ -16,8 +16,8 @@ afterAll(() => db.$disconnect());
 
 const maintenance = { kind: "MAINTENANCE", reason: "Cambio de batería" } as const;
 
-async function stateOf(client: Client, resourceId: string) {
-  const query = new URLSearchParams({ from: inHours(-12).toISOString(), to: inHours(12).toISOString() });
+async function stateOf(client: Client, resourceId: string, from = inHours(-12), to = inHours(12)) {
+  const query = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
   const { body } = await client.request("GET", `/board?${query}`);
   return body.resources.find((r: { id: string }) => r.id === resourceId);
 }
@@ -131,6 +131,8 @@ describe("maintenance pending release", () => {
   it("keeps the item blocked until an admin releases it", async () => {
     const { resource, user, boss, reservation } = await overdue();
     expect((await stateOf(user, resource.id)).state).toBe("PENDING_RELEASE");
+    // Also when the board shows another day, which leaves the maintenance out of the window.
+    expect((await stateOf(user, resource.id, inHours(24), inHours(48))).state).toBe("PENDING_RELEASE");
     expect((await book(user, resource.id, null, inHours(1))).body.error.code).toBe("PENDING_RELEASE");
     expect((await user.request("POST", `/reservations/${reservation.id}/release`)).status).toBe(403);
     expect((await boss.request("POST", `/reservations/${reservation.id}/release`)).status).toBe(200);
@@ -168,9 +170,24 @@ describe("access", () => {
   it("shows the log only to the admin", async () => {
     const [user, boss] = await Promise.all([newUser(), admin()]);
     expect((await user.request("GET", "/log")).status).toBe(403);
-    const { status, body } = await boss.request("GET", "/log?filter=rejected");
-    expect(status).toBe(200);
-    expect(body.entries.every((e: { action: string }) => e.action === "RESERVATION_REJECTED")).toBe(true);
+    const resource = await newResource();
+    await book(user, resource.id, inHours(1), inHours(2));
+    await book(boss, resource.id, inHours(1), inHours(2));
+    // Follows every page: tests running at the same time write to the same log.
+    const actionsIn = async (filter: string) => {
+      const actions: string[] = [];
+      let next = "";
+      do {
+        const { status, body } = await boss.request("GET", `/log?filter=${filter}${next}`);
+        expect(status).toBe(200);
+        for (const entry of body.entries) if (entry.resourceId === resource.id) actions.push(entry.action);
+        next = body.nextBefore ? `&before=${body.nextBefore}` : "";
+      } while (next);
+      return actions;
+    };
+    expect(await actionsIn("all")).toEqual(["RESERVATION_REJECTED", "RESERVATION_CREATED"]);
+    expect(await actionsIn("actions")).toEqual(["RESERVATION_CREATED"]);
+    expect(await actionsIn("rejected")).toEqual(["RESERVATION_REJECTED"]);
   });
 
   it("cannot rewrite the log through the ids it points at", async () => {

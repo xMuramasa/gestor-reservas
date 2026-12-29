@@ -1,7 +1,7 @@
 import { type CSSProperties, Fragment } from "react";
 import { BookingBar } from "@/board/booking-bar.tsx";
 import { FreeGap } from "@/board/free-gap.tsx";
-import { ItemState } from "@/board/item-state.tsx";
+import { ItemState } from "@/components/item-state.tsx";
 import type { Booking } from "@/lib/api.ts";
 import { freeGaps } from "@/lib/availability.ts";
 import { groupByCategory, type Item, itemStatus } from "@/lib/board.ts";

@@ -1,3 +1,4 @@
+import type { LogQuery } from "@shared/schemas.ts";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { BanIcon, CheckIcon, ChevronDownIcon, ListIcon } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { formatDateTime } from "@/lib/format.ts";
 import { describeLogEntry } from "@/lib/log.ts";
 import { cn } from "@/lib/utils.ts";
 
-type LogFilter = "all" | "actions" | "rejected";
+type LogFilter = LogQuery["filter"];
 
 const FILTER_OPTIONS = [
   { value: "all" as const, label: "Todo", icon: ListIcon },

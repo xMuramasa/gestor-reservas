@@ -1,3 +1,4 @@
+import { MAX_LENGTH } from "@shared/schemas.ts";
 import { useId } from "react";
 import { FieldError } from "@/components/field-error.tsx";
 import { Label } from "@/components/ui/label.tsx";
@@ -22,7 +23,7 @@ export function ReasonField({ required, value, onChange, error, hint, autoFocus 
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        maxLength={200}
+        maxLength={MAX_LENGTH.reason}
         autoFocus={autoFocus}
         aria-invalid={Boolean(error)}
         aria-describedby={`${id}-hint ${id}-error`}

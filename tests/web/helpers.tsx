@@ -1,8 +1,9 @@
+import { deriveState } from "@shared/rules.ts";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
-import type { Booking } from "@/lib/api.ts";
+import type { BoardResponse, Booking } from "@/lib/api.ts";
 import type { Item } from "@/lib/board.ts";
 import { createQueryClient } from "@/lib/query-client.ts";
 
@@ -46,7 +47,24 @@ export const item = (extra: Partial<Item> = {}): Item => ({
   ...extra,
 });
 
-export interface SentRequest {
+/** What the API answers for a board. Going through JSON turns the dates into text, like the network does. */
+export function boardResponse({
+  items = [item()],
+  now = new Date(),
+  next = null,
+}: {
+  items?: Item[];
+  now?: Date;
+  next?: Booking | null;
+} = {}): BoardResponse {
+  const resources = items.map(({ bookings, ...resource }) => {
+    const { state } = deriveState(bookings, now);
+    return { ...resource, state, reservations: bookings, next };
+  });
+  return JSON.parse(JSON.stringify({ now, resources }));
+}
+
+interface SentRequest {
   method: string;
   path: string;
   key: string | null;

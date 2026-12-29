@@ -1,7 +1,7 @@
 import { phaseOf } from "@shared/rules.ts";
 import { ChevronRightIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { type CSSProperties, Fragment } from "react";
-import { ItemState } from "@/board/item-state.tsx";
+import { ItemState } from "@/components/item-state.tsx";
 import { KIND_ICON } from "@/components/status.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import type { Booking } from "@/lib/api.ts";

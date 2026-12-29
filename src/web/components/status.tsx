@@ -1,4 +1,4 @@
-import { type ItemState, type Kind, phaseOf } from "@shared/rules.ts";
+import { type ItemState, type Kind, phaseOf, RUNNING_STATE } from "@shared/rules.ts";
 import { CircleCheckIcon, type LucideIcon, TriangleAlertIcon, UserIcon, WrenchIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge.tsx";
 import type { Booking } from "@/lib/api.ts";
@@ -29,8 +29,7 @@ export function BookingBadge({ booking, now }: { booking: Booking; now: Date }) 
   const text = KIND_TEXT[booking.kind];
   if (phase === "PENDING_RELEASE") return <StateBadge state="PENDING_RELEASE" />;
   if (phase === "RUNNING") {
-    const state = booking.kind === "USAGE" ? "IN_USE" : "IN_MAINTENANCE";
-    return <StateBadge state={state} text={`${text.name} en curso`} />;
+    return <StateBadge state={RUNNING_STATE[booking.kind]} text={`${text.name} en curso`} />;
   }
   const Icon = KIND_ICON[booking.kind];
   return (

@@ -1,13 +1,10 @@
 /** Plain local time: a day starts at midnight on this device. */
 
+export type { TimeRange } from "@shared/rules.ts";
+
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-export interface TimeRange {
-  startsAt: Date;
-  endsAt: Date;
-}
 
 /** The last instant a Date can hold. It keeps "blocked with no end" comparable like any other date. */
 export const FOREVER = new Date(8.64e15);

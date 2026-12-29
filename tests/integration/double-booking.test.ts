@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { isOverlapViolation } from "../../src/server/errors.ts";
+import { isOverlapViolation } from "../../src/server/db-errors.ts";
 import { book, db, inHours, insert, newResource, newUser, overlappingPairs } from "./helpers.ts";
 
 afterAll(() => db.$disconnect());
@@ -84,6 +84,15 @@ describe("idempotency", () => {
       "IDEMPOTENCY_KEY_REUSED",
     );
     expect((await book(user, second.id, from, to, {}, key)).body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");
+  });
+
+  it("treats an empty optional field like a missing one", async () => {
+    const [resource, user, key] = [await newResource(), await newUser(), randomUUID()];
+    const [from, to] = [inHours(1), inHours(2)];
+    const first = await book(user, resource.id, from, to, {}, key);
+    const repeat = await book(user, resource.id, from, to, { reason: "", displace: [] }, key);
+    expect([first.status, repeat.status]).toEqual([201, 200]);
+    expect(repeat.body.id).toBe(first.body.id);
   });
 
   it("requires a key", async () => {

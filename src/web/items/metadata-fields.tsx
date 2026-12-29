@@ -1,4 +1,4 @@
-import { MAX_METADATA_FIELDS } from "@shared/schemas.ts";
+import { MAX_LENGTH, MAX_METADATA_FIELDS } from "@shared/schemas.ts";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useRef } from "react";
 import { flushSync } from "react-dom";
@@ -59,7 +59,7 @@ export function MetadataFields({ rows, errors, suggestions, onChange }: Metadata
                 aria-label={`Característica ${position}`}
                 list="metadata-labels"
                 placeholder="Color"
-                maxLength={30}
+                maxLength={MAX_LENGTH.fieldLabel}
                 autoComplete="off"
                 value={row.label}
                 onChange={(event) => edit(row.id, { label: event.target.value })}
@@ -69,7 +69,7 @@ export function MetadataFields({ rows, errors, suggestions, onChange }: Metadata
               <Input
                 aria-label={`Valor ${position}`}
                 placeholder="Rojo"
-                maxLength={80}
+                maxLength={MAX_LENGTH.fieldValue}
                 autoComplete="off"
                 value={row.value}
                 onChange={(event) => edit(row.id, { value: event.target.value })}

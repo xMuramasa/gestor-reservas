@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Kind } from "@shared/rules.ts";
 import { createApp } from "../../src/server/app.ts";
 import { createDb } from "../../src/server/db.ts";
 
@@ -6,9 +7,9 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required");
 
 export const db = createDb(url);
-export const app = createApp(db, { secureCookie: false });
+const app = createApp(db, { secureCookie: false });
 
-export const HOUR = 3_600_000;
+const HOUR = 3_600_000;
 export const inHours = (hours: number) => new Date(Date.now() + hours * HOUR);
 
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are asserted field by field in each test
@@ -76,7 +77,7 @@ export const insert = (
   userId: string,
   startsAt: Date,
   endsAt: Date,
-  extra: { kind?: "USAGE" | "MAINTENANCE"; reason?: string } = {},
+  extra: { kind?: Kind; reason?: string } = {},
 ) =>
   db.reservation.create({
     data: {

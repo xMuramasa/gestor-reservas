@@ -1,4 +1,4 @@
-import { type Phase, phaseOf } from "@shared/rules.ts";
+import { type Kind, type Phase, phaseOf } from "@shared/rules.ts";
 import type { Booking } from "./api.ts";
 import { itemStatus } from "./board.ts";
 import { FOREVER, type TimeRange } from "./time.ts";
@@ -18,8 +18,13 @@ export interface Segment extends TimeRange {
   tone: Tone;
 }
 
+const KIND_TONE = { USAGE: "tone-usage", MAINTENANCE: "tone-maintenance" } as const satisfies Record<
+  Kind,
+  Tone
+>;
+
 function toneOf({ kind }: Booking, phase: Phase): Tone {
-  const base = kind === "USAGE" ? "tone-usage" : "tone-maintenance";
+  const base = KIND_TONE[kind];
   if (phase === "UPCOMING") return base;
   return phase === "RUNNING" ? `${base}-running` : `${base}-ended`;
 }

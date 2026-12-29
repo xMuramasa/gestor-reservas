@@ -1,123 +1,120 @@
 import { createHash } from "node:crypto";
-import { allowedActions, phaseOf, type ReservationAction, resolveStart } from "@shared/rules.ts";
+import { isRejection } from "@shared/errors.ts";
+import {
+  allowedActions,
+  displacementOf,
+  type Kind,
+  mayDisplace,
+  phaseOf,
+  type ReservationAction,
+  resolveStart,
+  type TimeRange,
+  type Viewer,
+} from "@shared/rules.ts";
 import type { CreateReservation, ExtendInput } from "@shared/schemas.ts";
-import type { Viewer } from "./auth.ts";
 import type { Db, Tx } from "./db.ts";
-import { AppError, isOverlapViolation, isUniqueViolation } from "./errors.ts";
-import type { Prisma } from "./generated/client.ts";
+import { isOverlapViolation, isUniqueViolation } from "./db-errors.ts";
+import { AppError } from "./errors.ts";
 import { withResourceLock } from "./lock.ts";
+import { type Attempt, recordRejection, recordReservation } from "./log.ts";
+import {
+  overlapping,
+  pendingRelease,
+  type ReservationView,
+  reservationSelect,
+} from "./reservation-queries.ts";
 
-export const reservationSelect = {
-  id: true,
-  resourceId: true,
-  userId: true,
-  kind: true,
-  status: true,
-  startsAt: true,
-  endsAt: true,
-  reason: true,
-  releasedAt: true,
-  user: { select: { username: true } },
-} satisfies Prisma.ReservationSelect;
-
-export type ReservationView = Prisma.ReservationGetPayload<{ select: typeof reservationSelect }>;
-
-interface Range {
-  startsAt: Date;
-  endsAt: Date;
-}
-
-/** Order-independent, so the same request always hashes the same. */
+/** Same request, same hash: leaving a field out or empty, or listing the same reservations in another order, is equal. */
 function hashRequest(input: CreateReservation): string {
-  const { resourceId, kind, startsAt, endsAt, reason, displace } = input;
-  const parts = [resourceId, kind, startsAt?.toISOString() ?? "now", endsAt.toISOString(), reason ?? ""];
+  const { reason = "", displace = [] } = input;
   return createHash("sha256")
-    .update(JSON.stringify([...parts, [...(displace ?? [])].sort()]))
+    .update(JSON.stringify({ ...input, reason, displace: displace.toSorted() }))
     .digest("hex");
 }
 
+/** The reservation this key already created, if the request is a repeat. */
+async function findPrevious(tx: Tx, actor: Viewer, idempotencyKey: string, requestHash: string) {
+  const previous = await tx.reservation.findUnique({
+    where: { userId_idempotencyKey: { userId: actor.id, idempotencyKey } },
+    select: { ...reservationSelect, requestHash: true },
+  });
+  if (!previous) return null;
+  const { requestHash: previousHash, ...reservation } = previous;
+  if (previousHash !== requestHash) throw new AppError("IDEMPOTENCY_KEY_REUSED");
+  return reservation;
+}
+
+function resolveRange({ startsAt: requested, endsAt }: CreateReservation, now: Date): TimeRange {
+  const startsAt = resolveStart(requested, now);
+  if (!startsAt) throw new AppError("START_IN_PAST");
+  if (endsAt <= startsAt) throw new AppError("END_NOT_AFTER_START");
+  return { startsAt, endsAt };
+}
+
+async function requireReleased(tx: Tx, resourceId: string, now: Date): Promise<void> {
+  const pending = await tx.reservation.findFirst({
+    where: { resourceId, ...pendingRelease(now) },
+    select: { id: true },
+  });
+  if (pending) throw new AppError("PENDING_RELEASE");
+}
+
+interface Claim {
+  resourceId: string;
+  range: TimeRange;
+  kind: Kind;
+  /** The reservations the admin was shown and agreed to displace. */
+  agreed: readonly string[] | undefined;
+  reason: string | undefined;
+  /** The maintenance being extended, which does not get in its own way. */
+  extending?: string;
+}
+
 /**
- * Makes sure `range` is free. An admin scheduling maintenance may displace usage, but only reservations they were
+ * Makes sure the range is free. An admin scheduling maintenance may displace usage, but only reservations they were
  * shown: anything booked after they opened the dialog sends them back to confirm the new list. A booking that is gone
  * by then does not, because what remains is part of what they agreed to.
  */
-async function clearRange(
-  tx: Tx,
-  args: {
-    resourceId: string;
-    range: Range;
-    now: Date;
-    actor: Viewer;
-    forMaintenance: boolean;
-    agreed: readonly string[];
-    reason: string | undefined;
-    ignoreId?: string;
-  },
-): Promise<void> {
-  const { resourceId, range, now, actor, agreed, reason } = args;
+async function clearRange(tx: Tx, actor: Viewer, claim: Claim, now: Date): Promise<void> {
+  const { resourceId, range, kind, agreed = [], reason, extending } = claim;
   const conflicts = await tx.reservation.findMany({
-    where: {
-      resourceId,
-      status: "ACTIVE",
-      startsAt: { lt: range.endsAt },
-      endsAt: { gt: range.startsAt },
-      ...(args.ignoreId ? { id: { not: args.ignoreId } } : {}),
-    },
+    where: { resourceId, ...overlapping(range), ...(extending ? { id: { not: extending } } : {}) },
     select: reservationSelect,
     orderBy: { startsAt: "asc" },
   });
   if (conflicts.length === 0) return;
 
-  const mayDisplace =
-    args.forMaintenance && actor.role === "ADMIN" && conflicts.every((c) => c.kind === "USAGE");
-  if (!mayDisplace) throw new AppError(409, "OVERLAP", { conflicts });
-  if (!conflicts.every((c) => agreed.includes(c.id))) {
-    throw new AppError(409, "DISPLACEMENT_REQUIRED", { conflicts });
+  if (kind !== "MAINTENANCE" || !mayDisplace(actor, conflicts)) throw new AppError("OVERLAP", { conflicts });
+  if (!conflicts.every((conflict) => agreed.includes(conflict.id))) {
+    throw new AppError("DISPLACEMENT_REQUIRED", { conflicts });
   }
-  if (!reason) throw new AppError(400, "REASON_REQUIRED");
+  if (!reason) throw new AppError("REASON_REQUIRED");
 
   for (const conflict of conflicts) {
-    // A usage already under way really happened, so it is shortened. One that has not started is cancelled.
-    const shorten = conflict.startsAt <= now && conflict.startsAt < range.startsAt;
+    const isShortened = displacementOf(conflict, range.startsAt, now) === "SHORTEN";
     await tx.reservation.update({
       where: { id: conflict.id },
-      data: { closeReason: reason, ...(shorten ? { endsAt: range.startsAt } : { status: "CANCELLED" }) },
+      data: { closeReason: reason, ...(isShortened ? { endsAt: range.startsAt } : { status: "CANCELLED" }) },
     });
-    await tx.logEntry.create({
-      data: {
-        action: "RESERVATION_DISPLACED",
-        actorId: actor.id,
-        resourceId,
-        reservationId: conflict.id,
-        startsAt: conflict.startsAt,
-        endsAt: conflict.endsAt,
-        detail: reason,
-      },
-    });
+    await recordReservation(tx, "RESERVATION_DISPLACED", actor, conflict, reason);
   }
 }
 
+/**
+ * Everything that changes the schedule of an item. Each operation holds the item's lock from the first check to the last
+ * write, and logs what it did in the same transaction.
+ */
 export function createReservations(db: Db) {
-  interface Attempt {
-    resourceId: string;
-    reservationId?: string;
-    startsAt: Date | null;
-    endsAt: Date;
-  }
-
-  /** Records an attempt that lost against somebody else's reservation. Invalid requests are not recorded. */
+  /** Logs the attempt when somebody else had the item. Mistakes in the request itself are not logged. */
   async function recordingRejection<T>(actor: Viewer, attempt: Attempt, work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (error) {
-      const rejection = isOverlapViolation(error) ? new AppError(409, "OVERLAP", { conflicts: [] }) : error;
-      if (rejection instanceof AppError && ["OVERLAP", "PENDING_RELEASE"].includes(rejection.code)) {
-        // Outside the transaction on purpose: that one was rolled back.
-        await db.logEntry.create({
-          data: { ...attempt, action: "RESERVATION_REJECTED", actorId: actor.id, detail: rejection.code },
-        });
+      const failure = isOverlapViolation(error) ? new AppError("OVERLAP", { conflicts: [] }) : error;
+      if (failure instanceof AppError && isRejection(failure.code)) {
+        await recordRejection(db, actor, attempt, failure.code);
       }
-      throw rejection;
+      throw failure;
     }
   }
 
@@ -126,82 +123,41 @@ export function createReservations(db: Db) {
     input: CreateReservation,
     idempotencyKey: string,
   ): Promise<{ reservation: ReservationView; replayed: boolean }> {
+    const { resourceId, kind, startsAt, endsAt, reason, displace } = input;
     const requestHash = hashRequest(input);
-    const { resourceId, endsAt } = input;
-    const attempt = { resourceId, startsAt: input.startsAt, endsAt };
-    const booking = recordingRejection(actor, attempt, () =>
+    const booking = recordingRejection(actor, { resourceId, startsAt, endsAt }, () =>
       withResourceLock(db, resourceId, async (tx, now) => {
-        const previous = await tx.reservation.findUnique({
-          where: { userId_idempotencyKey: { userId: actor.id, idempotencyKey } },
-          select: { ...reservationSelect, requestHash: true },
-        });
-        if (previous) {
-          const { requestHash: previousHash, ...reservation } = previous;
-          if (previousHash !== requestHash) throw new AppError(422, "IDEMPOTENCY_KEY_REUSED");
-          return { reservation, replayed: true };
-        }
+        const previous = await findPrevious(tx, actor, idempotencyKey, requestHash);
+        if (previous) return { reservation: previous, replayed: true };
 
-        const startsAt = resolveStart(input.startsAt, now);
-        if (!startsAt) throw new AppError(400, "START_IN_PAST");
-        if (endsAt <= startsAt) throw new AppError(400, "END_NOT_AFTER_START");
-
-        const pending = await tx.reservation.findFirst({
-          where: {
-            resourceId,
-            status: "ACTIVE",
-            kind: "MAINTENANCE",
-            releasedAt: null,
-            endsAt: { lte: now },
-          },
-          select: { id: true },
-        });
-        if (pending) throw new AppError(409, "PENDING_RELEASE");
-
-        const range = { startsAt, endsAt };
-        await clearRange(tx, {
-          resourceId,
-          range,
-          now,
-          actor,
-          forMaintenance: input.kind === "MAINTENANCE",
-          agreed: input.displace ?? [],
-          reason: input.reason,
-        });
-
+        const range = resolveRange(input, now);
+        await requireReleased(tx, resourceId, now);
+        await clearRange(tx, actor, { resourceId, range, kind, agreed: displace, reason }, now);
         const reservation = await tx.reservation.create({
           data: {
             ...range,
             resourceId,
             userId: actor.id,
-            kind: input.kind,
-            reason: input.reason || null,
+            kind,
+            reason: reason || null,
             idempotencyKey,
             requestHash,
           },
           select: reservationSelect,
         });
-        await tx.logEntry.create({
-          data: {
-            ...range,
-            action: "RESERVATION_CREATED",
-            actorId: actor.id,
-            resourceId,
-            reservationId: reservation.id,
-            detail: input.reason || null,
-          },
-        });
+        await recordReservation(tx, "RESERVATION_CREATED", actor, reservation, reason);
         return { reservation, replayed: false };
       }),
     );
     return booking.catch((error) => {
       // The same key used at the same moment on two different items: each holds its own lock, the index decides.
-      throw isUniqueViolation(error) ? new AppError(422, "IDEMPOTENCY_KEY_REUSED") : error;
+      throw isUniqueViolation(error) ? new AppError("IDEMPOTENCY_KEY_REUSED") : error;
     });
   }
 
   async function resourceOf(id: string): Promise<string> {
     const target = await db.reservation.findUnique({ where: { id }, select: { resourceId: true } });
-    if (!target) throw new AppError(404, "NOT_FOUND");
+    if (!target) throw new AppError("NOT_FOUND");
     return target.resourceId;
   }
 
@@ -221,27 +177,17 @@ export function createReservations(db: Db) {
         // Something an admin could do right now is a permission problem. Otherwise it is the wrong moment.
         const possible = allowedActions(reservation, { ...actor, role: "ADMIN" }, now).includes(action);
         throw possible
-          ? new AppError(403, "FORBIDDEN")
-          : new AppError(409, "ACTION_NOT_ALLOWED", { phase: phaseOf(reservation, now) });
+          ? new AppError("FORBIDDEN")
+          : new AppError("ACTION_NOT_ALLOWED", { phase: phaseOf(reservation, now) });
       }
       return work(tx, reservation, now);
     });
   }
 
   const cancel = (actor: Viewer, id: string, reason: string | undefined) =>
-    act(actor, id, "cancel", async (tx, r) => {
-      if (r.userId !== actor.id && !reason) throw new AppError(400, "REASON_REQUIRED");
-      await tx.logEntry.create({
-        data: {
-          action: "RESERVATION_CANCELLED",
-          actorId: actor.id,
-          resourceId: r.resourceId,
-          reservationId: id,
-          startsAt: r.startsAt,
-          endsAt: r.endsAt,
-          detail: reason || null,
-        },
-      });
+    act(actor, id, "cancel", async (tx, reservation) => {
+      if (reservation.userId !== actor.id && !reason) throw new AppError("REASON_REQUIRED");
+      await recordReservation(tx, "RESERVATION_CANCELLED", actor, reservation, reason);
       return tx.reservation.update({
         where: { id },
         data: { status: "CANCELLED", closeReason: reason || null },
@@ -250,78 +196,39 @@ export function createReservations(db: Db) {
     });
 
   const finish = (actor: Viewer, id: string) =>
-    act(actor, id, "finish", async (tx, r, now) => {
+    act(actor, id, "finish", async (tx, reservation, now) => {
       // The range may not be empty, even if someone finishes in the same millisecond they started.
-      const endsAt = new Date(Math.max(now.getTime(), r.startsAt.getTime() + 1));
-      await tx.logEntry.create({
-        data: {
-          action: "RESERVATION_FINISHED",
-          actorId: actor.id,
-          resourceId: r.resourceId,
-          reservationId: id,
-          startsAt: r.startsAt,
-          endsAt,
-        },
-      });
+      const endsAt = new Date(Math.max(now.getTime(), reservation.startsAt.getTime() + 1));
+      await recordReservation(tx, "RESERVATION_FINISHED", actor, { ...reservation, endsAt });
       return tx.reservation.update({
         where: { id },
-        data: { endsAt, ...(r.kind === "MAINTENANCE" ? { releasedAt: now } : {}) },
+        data: { endsAt, ...(reservation.kind === "MAINTENANCE" ? { releasedAt: now } : {}) },
         select: reservationSelect,
       });
     });
 
-  async function extend(actor: Viewer, id: string, input: ExtendInput) {
-    const attempt = {
-      resourceId: await resourceOf(id),
-      reservationId: id,
-      startsAt: null,
-      endsAt: input.endsAt,
-    };
+  async function extend(actor: Viewer, id: string, { endsAt, reason, displace }: ExtendInput) {
+    const attempt = { resourceId: await resourceOf(id), reservationId: id, startsAt: null, endsAt };
     return recordingRejection(actor, attempt, () =>
-      act(actor, id, "extend", async (tx, r, now) => {
-        if (input.endsAt <= r.endsAt || input.endsAt <= now) throw new AppError(400, "END_NOT_AFTER_START");
-        await clearRange(tx, {
-          resourceId: r.resourceId,
-          range: { startsAt: r.endsAt, endsAt: input.endsAt },
-          now,
+      act(actor, id, "extend", async (tx, reservation, now) => {
+        const { resourceId, kind } = reservation;
+        if (endsAt <= reservation.endsAt || endsAt <= now) throw new AppError("END_NOT_AFTER_START");
+        const range = { startsAt: reservation.endsAt, endsAt };
+        await clearRange(
+          tx,
           actor,
-          forMaintenance: true,
-          agreed: input.displace ?? [],
-          reason: input.reason,
-          ignoreId: id,
-        });
-        await tx.logEntry.create({
-          data: {
-            action: "MAINTENANCE_EXTENDED",
-            actorId: actor.id,
-            resourceId: r.resourceId,
-            reservationId: id,
-            startsAt: r.startsAt,
-            endsAt: input.endsAt,
-            detail: input.reason || null,
-          },
-        });
-        return tx.reservation.update({
-          where: { id },
-          data: { endsAt: input.endsAt },
-          select: reservationSelect,
-        });
+          { resourceId, range, kind, agreed: displace, reason, extending: id },
+          now,
+        );
+        await recordReservation(tx, "MAINTENANCE_EXTENDED", actor, { ...reservation, endsAt }, reason);
+        return tx.reservation.update({ where: { id }, data: { endsAt }, select: reservationSelect });
       }),
     );
   }
 
   const release = (actor: Viewer, id: string) =>
-    act(actor, id, "release", async (tx, r, now) => {
-      await tx.logEntry.create({
-        data: {
-          action: "MAINTENANCE_RELEASED",
-          actorId: actor.id,
-          resourceId: r.resourceId,
-          reservationId: id,
-          startsAt: r.startsAt,
-          endsAt: r.endsAt,
-        },
-      });
+    act(actor, id, "release", async (tx, reservation, now) => {
+      await recordReservation(tx, "MAINTENANCE_RELEASED", actor, reservation);
       return tx.reservation.update({
         where: { id },
         data: { releasedAt: now },
@@ -329,5 +236,7 @@ export function createReservations(db: Db) {
       });
     });
 
-  return { create, cancel, finish, extend, release };
+  // `satisfies` makes a new action in the shared rules fail to compile until it exists here.
+  const actions = { cancel, finish, extend, release } satisfies Record<ReservationAction, unknown>;
+  return { create, ...actions };
 }

@@ -2,10 +2,9 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it } from "vitest";
 import { ItemsPage } from "@/items/items-page.tsx";
-import { fakeApi, item, renderWithQueries, reply } from "./helpers.tsx";
+import { boardResponse, fakeApi, item, renderWithQueries, reply } from "./helpers.tsx";
 
-const { bookings: _, ...laptop } = item();
-const car = {
+const car = item({
   id: "00000000-0000-7000-8000-000000000002",
   name: "Auto Javier",
   category: "Vehículos",
@@ -13,11 +12,10 @@ const car = {
     { label: "Patente", value: "SKTR-52" },
     { label: "Color", value: "Rojo" },
   ],
-};
+});
 
 beforeEach(() => {
-  const resources = [laptop, car].map((resource) => ({ ...resource, reservations: [], next: null }));
-  fakeApi(() => reply(200, { now: new Date(), resources }));
+  fakeApi(() => reply(200, boardResponse({ items: [item(), car] })));
 });
 
 const names = () =>

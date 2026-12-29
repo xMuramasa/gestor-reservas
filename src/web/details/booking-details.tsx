@@ -10,7 +10,8 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog.tsx"
 import { CancelReasonForm } from "@/details/cancel-reason-form.tsx";
 import { DetailsSurface } from "@/details/details-surface.tsx";
 import { defaultExtension, ExtendForm } from "@/details/extend-form.tsx";
-import { type Displacement, DisplacementStep } from "@/displacement/displacement-step.tsx";
+import { DisplacementStep } from "@/displacement/displacement-step.tsx";
+import { useDisplacement } from "@/displacement/use-displacement.ts";
 import type { Booking, Me } from "@/lib/api.ts";
 import type { Item } from "@/lib/board.ts";
 import { type BookingAction, sendAction } from "@/lib/booking-actions.ts";
@@ -32,26 +33,29 @@ interface BookingDetailsProps {
 export function BookingDetails({ booking, item, me, now, anchor, onClose, onDone }: BookingDetailsProps) {
   const [isAskingReason, setIsAskingReason] = useState(false);
   const [newEnd, setNewEnd] = useState(() => defaultExtension(booking, now));
-  const [displacement, setDisplacement] = useState<Displacement | null>(null);
+  const { displacement, readError, clear } = useDisplacement();
 
   const name = itemLabel(item);
   const text = KIND_TEXT[booking.kind];
   const phase = phaseOf(booking, now);
   const actions = allowedActions(booking, me, now);
 
+  function describeSuccess(action: BookingAction): string {
+    switch (action.type) {
+      case "cancel":
+        return `${text.noun} cancelada: ${name}, ${formatRange(booking)}`;
+      case "extend":
+        return `${name}: mantención extendida hasta ${formatRelative(action.endsAt, now)}`;
+      case "finish":
+      case "release":
+        return `${name} quedó disponible`;
+    }
+  }
+
   const act = useMutation({
     mutationFn: (action: BookingAction) => sendAction(booking.id, action),
-    onSuccess: (_, action) => {
-      if (action.type === "cancel") onDone(`${text.noun} cancelada: ${name}, ${formatRange(booking)}`);
-      else if (action.type === "extend") {
-        onDone(`${name}: mantención extendida hasta ${formatRelative(action.endsAt, now)}`);
-      } else onDone(`${name} quedó disponible`);
-    },
-    onError: ({ code, conflicts }) => {
-      if (code === "DISPLACEMENT_REQUIRED") {
-        setDisplacement((shown) => ({ affected: conflicts, hasChanged: shown !== null }));
-      } else if (code === "OVERLAP") setDisplacement(null);
-    },
+    onSuccess: (_, action) => onDone(describeSuccess(action)),
+    onError: readError,
   });
 
   function describeError() {
@@ -76,7 +80,7 @@ export function BookingDetails({ booking, item, me, now, anchor, onClose, onDone
             isSending={act.isPending}
             error={errorAlert}
             onBack={() => {
-              setDisplacement(null);
+              clear();
               act.reset();
             }}
             onConfirm={(reason, displace) => act.mutate({ type: "extend", endsAt: newEnd, reason, displace })}

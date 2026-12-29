@@ -1,4 +1,4 @@
-import { createResourceSchema } from "@shared/schemas.ts";
+import { createResourceSchema, MAX_LENGTH } from "@shared/schemas.ts";
 import { useMutation } from "@tanstack/react-query";
 import { PlusIcon, XIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -78,7 +78,7 @@ export function AddItemDialog({ items, onClose, onAdded }: AddItemDialogProps) {
               id="item-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              maxLength={80}
+              maxLength={MAX_LENGTH.name}
               autoComplete="off"
               placeholder="Por ejemplo, Notebook 03"
               aria-invalid={showErrors && Boolean(nameError)}
@@ -97,7 +97,7 @@ export function AddItemDialog({ items, onClose, onAdded }: AddItemDialogProps) {
               list="item-categories"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              maxLength={40}
+              maxLength={MAX_LENGTH.category}
               autoComplete="off"
               placeholder="Por ejemplo, Notebooks"
               aria-invalid={showErrors && Boolean(categoryError)}

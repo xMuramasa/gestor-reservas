@@ -1,3 +1,4 @@
+import { resolveStart } from "@shared/rules.ts";
 import type { CreateReservationInput } from "@shared/schemas.ts";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -5,13 +6,15 @@ import { BookingForm } from "@/booking/booking-form.tsx";
 import { ConflictAlert } from "@/booking/conflict-alert.tsx";
 import { ErrorAlert } from "@/components/error-alert.tsx";
 import { Dialog, DialogContent } from "@/components/ui/dialog.tsx";
-import { type Displacement, DisplacementStep } from "@/displacement/displacement-step.tsx";
-import { type Booking, call, client, createIdempotencyKeys, toBooking } from "@/lib/api.ts";
+import { DisplacementStep } from "@/displacement/displacement-step.tsx";
+import { useDisplacement } from "@/displacement/use-displacement.ts";
+import { type Booking, call, client, toBooking } from "@/lib/api.ts";
 import { suggestSlot } from "@/lib/availability.ts";
 import type { Board } from "@/lib/board.ts";
 import { type BookingDraft, draftRange, toPayload } from "@/lib/booking-draft.ts";
 import { errorMessage } from "@/lib/errors.ts";
 import { formatRange, itemLabel } from "@/lib/format.ts";
+import { createIdempotencyKeys } from "@/lib/idempotency.ts";
 import { KIND_TEXT } from "@/lib/labels.ts";
 import type { TimeRange } from "@/lib/time.ts";
 
@@ -25,7 +28,7 @@ interface BookingDialogProps {
 
 export function BookingDialog({ board, now, initialDraft, onClose, onBooked }: BookingDialogProps) {
   const [draft, setDraft] = useState(initialDraft);
-  const [displacement, setDisplacement] = useState<Displacement | null>(null);
+  const { displacement, readError, clear } = useDisplacement();
   const [keyFor] = useState(createIdempotencyKeys);
   const item = board.items.find(({ id }) => id === draft.itemId);
 
@@ -38,14 +41,7 @@ export function BookingDialog({ board, now, initialDraft, onClose, onBooked }: B
       const name = item ? itemLabel(item) : "";
       onBooked(booking, `${KIND_TEXT[booking.kind].noun} creada: ${name}, ${formatRange(booking)}`);
     },
-    onError: ({ code, conflicts }) => {
-      if (code === "DISPLACEMENT_REQUIRED") {
-        setDisplacement((shown) => ({ affected: conflicts, hasChanged: shown !== null }));
-      } else if (code === "OVERLAP" || code === "PENDING_RELEASE") {
-        // There is nothing left to confirm: the form explains the conflict.
-        setDisplacement(null);
-      }
-    },
+    onError: readError,
   });
 
   function edit(next: BookingDraft) {
@@ -54,6 +50,8 @@ export function BookingDialog({ board, now, initialDraft, onClose, onBooked }: B
   }
 
   const requested = draftRange(draft, now);
+  // The form shows whole minutes, but the server starts a booking of the current minute at this very second.
+  const effectiveStart = resolveStart(requested.startsAt, now) ?? requested.startsAt;
 
   function renderError() {
     if (!create.error || create.error.code === "DISPLACEMENT_REQUIRED") return null;
@@ -85,13 +83,13 @@ export function BookingDialog({ board, now, initialDraft, onClose, onBooked }: B
           <DisplacementStep
             {...displacement}
             itemLabel={itemLabel(item)}
-            maintenance={requested}
+            maintenance={{ ...requested, startsAt: effectiveStart }}
             now={now}
             initialReason={draft.reason}
             isSending={create.isPending}
             error={renderError()}
             onBack={() => {
-              setDisplacement(null);
+              clear();
               create.reset();
             }}
             onConfirm={(reason, displace) => {

@@ -23,7 +23,7 @@ export function withResourceLock<T>(
     async (tx) => {
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM resource WHERE id = ${resourceId}::uuid FOR NO KEY UPDATE`;
-      if (locked.length === 0) throw new AppError(404, "NOT_FOUND");
+      if (locked.length === 0) throw new AppError("NOT_FOUND");
       const [clock] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp()::timestamptz(3) AS now`;
       if (!clock) throw new Error("clock_timestamp() returned no row");
       return work(tx, clock.now);

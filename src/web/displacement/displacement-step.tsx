@@ -1,23 +1,19 @@
+import { displacementOf } from "@shared/rules.ts";
 import { Undo2Icon, UserIcon, WrenchIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { ReasonField } from "@/components/reason-field.tsx";
 import { Alert, AlertDescription } from "@/components/ui/alert.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog.tsx";
+import type { Displacement } from "@/displacement/use-displacement.ts";
 import { useFormAttempt } from "@/hooks/use-form-attempt.ts";
 import type { Booking } from "@/lib/api.ts";
-import { isShortened } from "@/lib/booking-draft.ts";
 import { formatRange, formatRelative } from "@/lib/format.ts";
 import type { TimeRange } from "@/lib/time.ts";
 
-export interface Displacement {
-  affected: Booking[];
-  /** The server answered with another list after the first one was confirmed. */
-  hasChanged: boolean;
-}
-
 interface DisplacementStepProps extends Displacement {
   itemLabel: string;
+  /** With the start the server will use, because it decides what is shortened and what is cancelled. */
   maintenance: TimeRange;
   now: Date;
   initialReason: string;
@@ -34,7 +30,7 @@ export function DisplacementStep(props: DisplacementStepProps) {
   const [reason, setReason] = useState(props.initialReason);
   const { formRef, showErrors, rejectSubmit } = useFormAttempt();
   const count = affected.length === 1 ? "1 reserva" : `${affected.length} reservas`;
-  const cutsRunning = affected.some((booking) => isShortened(booking, maintenance.startsAt, now));
+  const isShortened = (booking: Booking) => displacementOf(booking, maintenance.startsAt, now) === "SHORTEN";
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -70,9 +66,7 @@ export function DisplacementStep(props: DisplacementStepProps) {
               {booking.reason && <span className="text-muted-foreground">{booking.reason}</span>}
             </span>
             <span className="whitespace-nowrap text-destructive">
-              {isShortened(booking, maintenance.startsAt, now)
-                ? `Termina ${formatRelative(maintenance.startsAt, now)}`
-                : "Se cancela"}
+              {isShortened(booking) ? `Termina ${formatRelative(maintenance.startsAt, now)}` : "Se cancela"}
             </span>
           </li>
         ))}
@@ -93,7 +87,7 @@ export function DisplacementStep(props: DisplacementStepProps) {
             <Undo2Icon aria-hidden />
           </Button>
           <Button type="submit" variant="destructive" disabled={isSending}>
-            {cutsRunning ? "Interrumpir" : "Cancelar"} {count} y confirmar
+            {affected.some(isShortened) ? "Interrumpir" : "Cancelar"} {count} y confirmar
             <WrenchIcon aria-hidden />
           </Button>
         </DialogFooter>

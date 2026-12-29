@@ -6,7 +6,7 @@ import type { Booking } from "@/lib/api.ts";
 import { type BookingDraft, draftAt } from "@/lib/booking-draft.ts";
 import { at, booking, fakeApi, ITEM_ID, item, NOW, refuse, renderWithQueries, reply } from "./helpers.tsx";
 
-function open(draft: Partial<BookingDraft> = {}, bookings: Booking[] = []) {
+function open(draft: Partial<BookingDraft> = {}, bookings: Booking[] = [], now = NOW) {
   const onBooked = vi.fn();
   renderWithQueries(
     <BookingDialog
@@ -16,7 +16,7 @@ function open(draft: Partial<BookingDraft> = {}, bookings: Booking[] = []) {
         serverNow: NOW,
         clockOffset: 0,
       }}
-      now={NOW}
+      now={now}
       initialDraft={{ ...draftAt(ITEM_ID, NOW, NOW), ...draft }}
       onClose={vi.fn()}
       onBooked={onBooked}
@@ -140,5 +140,13 @@ describe("booking dialog", () => {
       [running.id],
       [running.id, later.id],
     ]);
+  });
+
+  it("says a booking from earlier in this minute is shortened, as the server will do", async () => {
+    const [started, now] = [new Date(NOW.getTime() + 5_000), new Date(NOW.getTime() + 35_000)];
+    fakeApi(() => refuse(409, "DISPLACEMENT_REQUIRED", { conflicts: [booking(started, at("12:00"))] }));
+    const { user } = open({ kind: "MAINTENANCE", reason: "Pantalla rota" }, [], now);
+    await user.click(screen.getByRole("button", { name: "Programar mantención" }));
+    expect(await screen.findByRole("listitem")).toHaveTextContent("Termina 10:40");
   });
 });

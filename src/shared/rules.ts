@@ -1,16 +1,20 @@
-/** Pure rules shared by the API, which enforces them, and the UI, which only uses them to show or hide buttons. */
+/** Pure rules shared by the API, which enforces them, and the UI, which uses them to show what would happen. */
 
-export type Kind = "USAGE" | "MAINTENANCE";
-export type Role = "USER" | "ADMIN";
+export const RESERVATION_KINDS = ["USAGE", "MAINTENANCE"] as const;
+export type Kind = (typeof RESERVATION_KINDS)[number];
+type Role = "USER" | "ADMIN";
 export type ItemState = "AVAILABLE" | "IN_USE" | "IN_MAINTENANCE" | "PENDING_RELEASE";
 export type ReservationAction = "cancel" | "finish" | "extend" | "release";
 
-export interface ReservationLike {
+export interface TimeRange {
+  startsAt: Date;
+  endsAt: Date;
+}
+
+export interface ReservationLike extends TimeRange {
   userId: string;
   kind: Kind;
   status: "ACTIVE" | "CANCELLED";
-  startsAt: Date;
-  endsAt: Date;
   releasedAt: Date | null;
 }
 
@@ -28,6 +32,12 @@ export function phaseOf(r: ReservationLike, now: Date): Phase {
   return r.kind === "MAINTENANCE" && r.releasedAt === null ? "PENDING_RELEASE" : "ENDED";
 }
 
+/** The state of an item while a reservation of each kind is running. */
+export const RUNNING_STATE = { USAGE: "IN_USE", MAINTENANCE: "IN_MAINTENANCE" } as const satisfies Record<
+  Kind,
+  ItemState
+>;
+
 /** An unreleased maintenance wins over anything else: nobody has confirmed that the item is usable. */
 export function deriveState<T extends ReservationLike>(
   reservations: readonly T[],
@@ -37,7 +47,7 @@ export function deriveState<T extends ReservationLike>(
   if (pending) return { state: "PENDING_RELEASE", current: pending };
   const running = reservations.find((r) => phaseOf(r, now) === "RUNNING");
   if (!running) return { state: "AVAILABLE", current: null };
-  return { state: running.kind === "USAGE" ? "IN_USE" : "IN_MAINTENANCE", current: running };
+  return { state: RUNNING_STATE[running.kind], current: running };
 }
 
 export function allowedActions(r: ReservationLike, viewer: Viewer, now: Date): ReservationAction[] {
@@ -68,6 +78,19 @@ export function resolveStart(requested: Date | null, now: Date): Date | null {
   return now.getTime() - requested.getTime() < START_TOLERANCE_MS ? now : null;
 }
 
-export function overlaps(a: { startsAt: Date; endsAt: Date }, b: { startsAt: Date; endsAt: Date }): boolean {
-  return a.startsAt < b.endsAt && b.startsAt < a.endsAt;
-}
+export const overlaps = (a: TimeRange, b: TimeRange): boolean =>
+  a.startsAt < b.endsAt && b.startsAt < a.endsAt;
+
+/** Maintenance has to say what is wrong with the item. */
+export const needsReason = (kind: Kind): boolean => kind === "MAINTENANCE";
+
+/** Only an admin may put maintenance over what others booked, and never over another maintenance. */
+export const mayDisplace = (viewer: Viewer, conflicts: readonly ReservationLike[]): boolean =>
+  viewer.role === "ADMIN" && conflicts.every((conflict) => conflict.kind === "USAGE");
+
+/**
+ * What maintenance starting at `from` does to a usage in its way. One already under way really happened, so it is
+ * shortened to end there. Any other is cancelled.
+ */
+export const displacementOf = (usage: TimeRange, from: Date, now: Date): "SHORTEN" | "CANCEL" =>
+  usage.startsAt <= now && usage.startsAt < from ? "SHORTEN" : "CANCEL";

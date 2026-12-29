@@ -1,3 +1,4 @@
+import { isRejection, type RejectionCode } from "@shared/errors.ts";
 import type { Metadata } from "@shared/schemas.ts";
 import type { LogEntry } from "./api.ts";
 import { formatDateTime, formatRange, itemLabel } from "./format.ts";
@@ -21,7 +22,7 @@ const MAINTENANCE_TEXT: Partial<typeof ACTION_TEXT> = {
   RESERVATION_FINISHED: "Finalizó mantención",
 };
 
-const REJECTION_TEXT: Record<string, string> = {
+const REJECTION_TEXT: Record<RejectionCode, string> = {
   OVERLAP: "El horario ya estaba ocupado.",
   PENDING_RELEASE: "Mantención pendiente de liberación.",
 };
@@ -34,15 +35,21 @@ function describeDetail({ action, detail, ...entry }: LogEntry): string {
   const reason = detail ? `. Motivo: ${detail}` : "";
   switch (action) {
     case "RESERVATION_REJECTED":
-      return `Pidió ${range}. ${REJECTION_TEXT[detail ?? ""] ?? ""}`.trim();
+      return isRejection(detail) ? `Pidió ${range}. ${REJECTION_TEXT[detail]}` : `Pidió ${range}.`;
     case "RESERVATION_FINISHED":
       return `Terminó el ${formatDateTime(endsAt)}`;
     case "MAINTENANCE_EXTENDED":
       return `Nuevo término: ${formatDateTime(endsAt)}${reason}`;
     case "MAINTENANCE_RELEASED":
       return `Mantención vencida el ${formatDateTime(endsAt)}`;
-    default:
+    case "RESERVATION_CREATED":
+    case "RESERVATION_CANCELLED":
+    case "RESERVATION_DISPLACED":
       return `${range}${reason}`;
+    // They have no range, so they never get this far.
+    case "USER_CREATED":
+    case "RESOURCE_CREATED":
+      return "";
   }
 }
 

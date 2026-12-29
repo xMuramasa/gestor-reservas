@@ -1,10 +1,17 @@
+import type { ReservationAction } from "@shared/rules.ts";
 import { call, client } from "./api.ts";
 
-export type BookingAction =
-  | { type: "cancel"; reason?: string }
-  | { type: "finish" }
-  | { type: "release" }
-  | { type: "extend"; endsAt: Date; reason?: string; displace?: string[] };
+/** What each action needs besides the booking. A new action in the shared rules does not compile until it is here. */
+interface Payloads {
+  cancel: { reason?: string };
+  finish: object;
+  release: object;
+  extend: { endsAt: Date; reason?: string; displace?: string[] };
+}
+
+export type BookingAction = {
+  [Type in ReservationAction]: { type: Type } & Payloads[Type];
+}[ReservationAction];
 
 export function sendAction(id: string, action: BookingAction): Promise<unknown> {
   const endpoints = client.reservations[":id"];

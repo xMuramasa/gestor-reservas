@@ -1,5 +1,5 @@
 import { CalendarPlusIcon } from "lucide-react";
-import { ItemState } from "@/board/item-state.tsx";
+import { ItemState } from "@/components/item-state.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table.tsx";
 import { type Item, itemStatus } from "@/lib/board.ts";

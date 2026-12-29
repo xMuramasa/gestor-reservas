@@ -2,10 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "@/app.tsx";
-import { fakeApi, item, refuse, reply } from "./helpers.tsx";
+import { boardResponse, fakeApi, ITEM_ID, refuse, reply } from "./helpers.tsx";
 
-const { bookings: _, ...resource } = item();
-const board = () => ({ now: new Date(), resources: [{ ...resource, reservations: [], next: null }] });
 const signedOut = refuse(401, "UNAUTHENTICATED");
 
 describe("login", () => {
@@ -19,7 +17,7 @@ describe("login", () => {
       }
       if (!isSignedIn) return signedOut;
       expect([method, path]).toEqual(["GET", "/api/board"]);
-      return reply(200, board());
+      return reply(200, boardResponse());
     });
     const user = userEvent.setup();
     render(<App />);
@@ -45,7 +43,10 @@ describe("phone", () => {
   it("shows a card per item and books its next free slot", async () => {
     vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }));
     fakeApi(({ path }) =>
-      reply(200, path === "/api/me" ? { id: "camila-id", username: "camila", role: "USER" } : board()),
+      reply(
+        200,
+        path === "/api/me" ? { id: "camila-id", username: "camila", role: "USER" } : boardResponse(),
+      ),
     );
     const user = userEvent.setup();
     render(<App />);
@@ -53,7 +54,7 @@ describe("phone", () => {
     expect(card).toHaveTextContent("Sin próximas reservas");
 
     await user.click(within(card).getByRole("button", { name: /^Reservar/ }));
-    expect(screen.getByRole("combobox", { name: "Ítem" })).toHaveValue(resource.id);
+    expect(screen.getByRole("combobox", { name: "Ítem" })).toHaveValue(ITEM_ID);
     expect(screen.getByRole("checkbox", { name: /Desde ahora/ })).toBeChecked();
   });
 });
@@ -65,7 +66,7 @@ describe("session", () => {
       if (isExpired) return signedOut;
       return path === "/api/me"
         ? reply(200, { id: "admin-id", username: "admin", role: "ADMIN" })
-        : reply(200, board());
+        : reply(200, boardResponse());
     });
     const user = userEvent.setup();
     render(<App />);

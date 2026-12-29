@@ -1,4 +1,4 @@
-import type { Kind } from "@shared/rules.ts";
+import { type Kind, needsReason, RESERVATION_KINDS } from "@shared/rules.ts";
 import { CheckIcon, XIcon } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { DateTimeField } from "@/components/date-time-field.tsx";
@@ -24,7 +24,7 @@ import { type BookingDraft, draftRange, moveStart, validateDraft } from "@/lib/b
 import { formatTime, itemOption } from "@/lib/format.ts";
 import { KIND_TEXT } from "@/lib/labels.ts";
 
-const KIND_OPTIONS = (["USAGE", "MAINTENANCE"] as const).map((kind) => ({
+const KIND_OPTIONS = RESERVATION_KINDS.map((kind) => ({
   value: kind,
   label: KIND_TEXT[kind].name,
   icon: KIND_ICON[kind],
@@ -130,7 +130,7 @@ export function BookingForm(props: BookingFormProps) {
         {error}
 
         <ReasonField
-          required={draft.kind === "MAINTENANCE"}
+          required={needsReason(draft.kind)}
           value={draft.reason}
           onChange={(reason) => onChange({ ...draft, reason })}
           error={errors.reason}

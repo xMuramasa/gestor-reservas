@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { FieldError } from "@/components/field-error.tsx";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select.tsx";
-import { dayOptions, timeOptions } from "@/lib/booking-draft.ts";
+import { dayOptions, timeOptions } from "@/lib/date-options.ts";
 import { formatDay, formatTime } from "@/lib/format.ts";
 import { dayKey, fromDayAndTime } from "@/lib/time.ts";
 

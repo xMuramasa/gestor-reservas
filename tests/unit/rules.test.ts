@@ -1,6 +1,8 @@
 import {
   allowedActions,
   deriveState,
+  displacementOf,
+  mayDisplace,
   overlaps,
   phaseOf,
   type ReservationLike,
@@ -87,4 +89,21 @@ describe("overlaps", () => {
     expect(overlaps(reservation("10:00", "11:00"), reservation("11:00", "12:00"))).toBe(false);
     expect(overlaps(reservation("10:00", "11:01"), reservation("11:00", "12:00"))).toBe(true);
   });
+});
+
+describe("mayDisplace", () => {
+  it("lets only an admin, and only over usage", () => {
+    expect(mayDisplace(boss, [upcoming, running])).toBe(true);
+    expect(mayDisplace(owner, [upcoming])).toBe(false);
+    expect(mayDisplace(boss, [upcoming, maintenance])).toBe(false);
+  });
+});
+
+describe("displacementOf", () => {
+  it.each([
+    ["under way", running, now, "SHORTEN"],
+    ["under way, when the maintenance starts later", running, at("12:30"), "SHORTEN"],
+    ["not started yet", upcoming, at("13:30"), "CANCEL"],
+    ["starting together with the maintenance", reservation("12:00", "13:00"), now, "CANCEL"],
+  ])("%s", (_, usage, from, effect) => expect(displacementOf(usage, from, now)).toBe(effect));
 });
