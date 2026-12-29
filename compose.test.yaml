@@ -23,8 +23,7 @@ services:
       retries: 30
 
   tests:
-    build: { context: ., target: source }
-    command: ["sh", "-c", "bun run test && bun run test:integration"]
+    build: { context: ., target: tests }
     environment: *env
     depends_on:
       db: { condition: service_healthy }

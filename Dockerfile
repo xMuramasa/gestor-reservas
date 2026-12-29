@@ -23,6 +23,15 @@ FROM source AS migrate
 USER bun
 CMD ["sh", "-c", "bunx prisma migrate deploy && bun scripts/setup-db.ts"]
 
+# Vitest runs on Node: jsdom, which the component tests need, does not start on Bun.
+FROM node:26-slim AS tests
+WORKDIR /app
+COPY --from=base /usr/local/bin/bun /usr/local/bin/bun
+RUN ln -s bun /usr/local/bin/bunx
+COPY --from=source --chown=node /app ./
+USER node
+CMD ["sh", "-c", "bun run test && bun run test:integration"]
+
 # Playwright runs on Node. Only Chromium without a window is installed, a fraction of the official image.
 FROM node:26-slim AS e2e
 WORKDIR /app
