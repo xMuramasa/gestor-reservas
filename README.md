@@ -89,9 +89,9 @@ docker compose -f compose.test.yaml down
 
 ```
 prisma/        modelo y migración, con las restricciones de Postgres
-src/shared/    reglas y validaciones que comparten la API y la interfaz
+src/shared/    reglas, validaciones y códigos de error que comparten la API y la interfaz
 src/server/    API en Hono
 src/web/       interfaz en React
-scripts/       preparación de la base y prueba de carrera
+scripts/       preparación de la base, datos de ejemplo y prueba de carrera
 tests/         unit, web, integration, e2e
 ```

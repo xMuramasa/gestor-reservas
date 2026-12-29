@@ -4,6 +4,28 @@ Una API en Hono sobre Bun sirve también la interfaz en React. Postgres guarda l
 dobles reservas. Todo es TypeScript: la interfaz obtiene sus tipos de las rutas de la API, así que un campo mal escrito no
 compila.
 
+## Organización del código
+
+```mermaid
+flowchart LR
+  web["src/web<br>pantallas"] --> shared["src/shared<br>reglas, validaciones y códigos de error"]
+  http["src/server<br>app, http, auth"] --> ops["src/server<br>reservations, board, log, users, resources"]
+  http --> shared
+  ops --> shared
+  ops --> db[("Postgres")]
+  web -. "HTTP, con los tipos de las rutas" .-> http
+```
+
+- **`src/shared` no conoce HTTP, la base de datos ni la pantalla.** Son funciones puras: quién puede hacer qué, en qué estado está un
+  ítem, qué le hace una mantención a una reserva. La API las hace cumplir y la interfaz las usa para anticipar el resultado.
+- **Las rutas no deciden.** `app.ts` dice qué acepta cada una, quién puede llamarla y qué responde. Las operaciones fallan con un
+  código, y solo `http.ts` sabe qué estado HTTP le corresponde.
+- **Agregar algo a medias no compila.** Un código de error exige su estado HTTP y su mensaje. Una acción sobre reservas exige su
+  operación en la API, su llamada y su texto. Un tipo de reserva exige sus estados, íconos y textos.
+- **Sin capas de más.** No hay interfaces de repositorio, contenedor de dependencias ni una clase por caso de uso: hay una base de
+  datos y un despliegue, y los bloqueos y transacciones son la parte delicada, así que conviene verlos. Las dependencias se pasan como
+  argumento (`createApp(db)`), y las pruebas usan un Postgres real en lugar de uno simulado.
+
 ## Modelo de datos
 
 ```mermaid

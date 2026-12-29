@@ -131,12 +131,15 @@ formulario. En cuanto al resto:
 - La IA dejó las notas del proceso fuera del repositorio. Lo hice notar al revisar, y de ahí salió [docs/SPEC.md](docs/SPEC.md). Otra
   revisión sin contexto encontró que varias afirmaciones de ese documento eran más amplias que sus pruebas, y que el tablero se
   corría una hora el día en que se adelanta el reloj. Se corrigieron ambas cosas.
+- Pedí una revisión de arquitectura y principios SOLID, que hicieron por separado los dos modelos. Coincidieron en lo principal: reglas
+  escritas en más de un lugar. Una ya se contradecía: si la mantención caía sobre una reserva iniciada en ese mismo minuto, la
+  pantalla decía que se cancelaría y el servidor la acortaba. Ahora ambos usan la misma función.
 
 ## Cómo se verificó
 
 - **Experimento previo**, con código desechable: 100 solicitudes HTTP simultáneas contra tres variantes. Sin restricción se crearon
   entre 19 y 20 reservas; con ella, siempre 1.
-- **121 pruebas** de reglas, componentes y API contra un Postgres real, y **8 de navegador**. Una de ellas hace que dos personas
+- **128 pruebas** de reglas, componentes y API contra un Postgres real, y **8 de navegador**. Una de ellas hace que dos personas
   confirmen en el mismo instante; otra reintenta después de perder la respuesta del servidor.
 - **`docker compose run --build --rm race`:** 50 usuarios por HTTP y un solo ganador.
 - **Dos computadores en la misma red** pidiendo el mismo ítem en el mismo instante, 30 solicitudes cada uno: un ganador en cada una

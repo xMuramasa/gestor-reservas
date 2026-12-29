@@ -20,7 +20,7 @@ trabajo, que hasta entonces estaban fuera del repositorio. Las horas son de Sant
 | R6 | Un reintento no reserva dos veces | Agregado | Repetir la solicitud devuelve la reserva original | [double-booking](../tests/integration/double-booking.test.ts), [navegador](../tests/e2e/double-booking.spec.ts) |
 | R7 | El ítem no se libera automáticamente al vencer la mantención | Agregado | Queda pendiente de liberación hasta que un administrador la extiende o la libera | [rules](../tests/unit/rules.test.ts), [lifecycle](../tests/integration/lifecycle.test.ts), [navegador](../tests/e2e/lifecycle.spec.ts) |
 | R8 | Registro que la aplicación no puede alterar | Agregado | El rol de la API no puede editarlo ni borrarlo, tampoco cambiando los identificadores a los que apunta. Solo lo ve el administrador | [lifecycle](../tests/integration/lifecycle.test.ts) |
-| R9 | Encontrar un ítem por lo que se sabe de él | Agregado | La búsqueda tolera un error de tipeo por palabra de cuatro letras o más, y ninguno en las que llevan números, como una patente | [search](../tests/web/search.test.ts), [items-page](../tests/web/items-page.test.tsx) |
+| R9 | Encontrar un ítem por lo que se sabe de él | Agregado | La búsqueda tolera un error de tipeo por palabra de cuatro letras o más, y ninguno en las que llevan números, como una patente | [search](../tests/web/lib/search.test.ts), [items-page](../tests/web/items-page.test.tsx) |
 | R10 | Usarla desde el teléfono | Agregado | Se reserva desde la tarjeta de un ítem, y las páginas de día, semana e ítems no tienen desplazamiento horizontal | [phone](../tests/e2e/phone.spec.ts) |
 
 ## Decisiones
@@ -66,6 +66,7 @@ Tres rondas de preguntas antes de programar la aplicación, y tres cambios duran
 | 00:59 | Clon nuevo en un segundo computador | Una prueba fallaba al correr después de las otras | Cada botón "Resolver" nombra su ítem | `fbf0c65` |
 | 08:03 | Prueba a mano con teléfono y MacBook | Un ganador en cada ronda | | `5d105c4` |
 | 08:22 | Esta especificación | Una revisión sin contexto encontró afirmaciones más amplias que sus pruebas | Se ajustaron, se agregaron los casos que faltaban y se corrigió el tablero en el día del cambio de hora | `4591f0d`, `fcf475c` |
+| 09:33 | Revisión de arquitectura y calidad | Había reglas escritas en más de un lugar, y una ya se contradecía | Cada regla en un solo lugar; servidor separado por responsabilidad | `eee34d7` |
 
 El primer commit es posterior a la revisión del modelo, por eso las etapas anteriores no tienen uno.
 
