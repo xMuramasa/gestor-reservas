@@ -9,5 +9,4 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@shared": path("./src/shared"), "@": path("./src/web") } },
   build: { outDir: path("./dist/web"), emptyOutDir: true },
-  server: { proxy: { "/api": "http://localhost:8080" } },
 });

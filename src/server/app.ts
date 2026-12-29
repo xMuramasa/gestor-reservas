@@ -135,6 +135,7 @@ export function createApp(db: Db, options: { secureCookie: boolean }) {
       secureHeaders({
         // Only meaningful over https, like the Secure cookie.
         strictTransportSecurity: options.secureCookie,
+        crossOriginOpenerPolicy: options.secureCookie,
         contentSecurityPolicy: {
           defaultSrc: ["'self'"],
           imgSrc: ["'self'", "data:"],

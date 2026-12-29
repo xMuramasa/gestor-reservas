@@ -4,8 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev:api": "bun --watch src/server/index.ts",
-    "dev:web": "vite",
     "build:web": "vite build",
     "build:api": "bun build src/server/index.ts --target bun --minify-syntax --outdir dist/server",
     "generate": "prisma generate",

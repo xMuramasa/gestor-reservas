@@ -107,12 +107,15 @@ Comparación de 100 solicitudes HTTP simultáneas por el mismo horario, hecha co
 | Con la restricción | 1 |
 | Con bloqueo y restricción | 1 |
 
-Las pruebas están en `tests/integration/double-booking.test.ts`. `docker compose run --rm race` repite la carrera por HTTP.
+Las pruebas están en `tests/integration/double-booking.test.ts` y, con dos navegadores, en `tests/e2e/double-booking.spec.ts`.
+`docker compose run --build --rm race` repite la carrera por HTTP.
 
 ## Seguridad
 
-- La API usa un rol de Postgres sin permisos para cambiar tablas, borrar reservas ni tocar el registro. Las migraciones usan otro
-  rol, en un contenedor que termina al acabar.
+- La API usa un rol de Postgres que no puede cambiar tablas, borrar reservas ni modificar el registro. De una reserva solo puede
+  cambiar estado, término, motivo de cierre y liberación. Las migraciones usan otro rol, en un contenedor que termina al acabar.
+- Las contraseñas de la base tienen valores por defecto en `compose.yaml` para que baste un comando. Son solo para uso local:
+  fuera de ahí se cambian en `.env`, o esa separación de roles pierde sentido.
 - Los contenedores corren sin root, sin privilegios de Linux y con el disco de solo lectura. La base no se publica.
 - Se guarda solo el hash del token de sesión, en una cookie `HttpOnly`. El ingreso sin contraseña es solo para pruebas.
 
