@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/server/generated"
+  runtime  = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum ReservationKind {
+  USAGE
+  MAINTENANCE
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum LogAction {
+  USER_CREATED
+  RESOURCE_CREATED
+  RESERVATION_CREATED
+  RESERVATION_REJECTED
+  RESERVATION_CANCELLED
+  RESERVATION_FINISHED
+  RESERVATION_DISPLACED
+  MAINTENANCE_EXTENDED
+  MAINTENANCE_RELEASED
+}
+
+model User {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  username     String        @unique
+  role         Role          @default(USER)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  sessions     Session[]
+  reservations Reservation[]
+  logEntries   LogEntry[]
+
+  @@map("app_user")
+}
+
+/// Only the hash of the cookie token is stored.
+model Session {
+  tokenHash String   @id @map("token_hash")
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+/// Has no status column on purpose: whether an item is free is derived from its reservations.
+/// Names may repeat. What tells two items apart is in metadata: serial number, colour, plate...
+model Resource {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  name         String
+  category     String
+  /// [{ "label": "Color", "value": "Rojo" }]. A list and not an object, because jsonb does not keep key order.
+  metadata     Json          @default("[]")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  reservations Reservation[]
+  logEntries   LogEntry[]
+
+  @@map("resource")
+}
+
+/// Usage and maintenance are both reservations, so one exclusion constraint covers them
+/// (reservation_no_overlap, written by hand in the first migration).
+model Reservation {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  resourceId     String            @map("resource_id") @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  kind           ReservationKind
+  status         ReservationStatus @default(ACTIVE)
+  startsAt       DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime          @map("ends_at") @db.Timestamptz(3)
+  reason         String?
+  /// Why it was cancelled or displaced.
+  closeReason    String?           @map("close_reason")
+  /// Maintenance only. While null after ends_at, the item waits for an admin to release it.
+  releasedAt     DateTime?         @map("released_at") @db.Timestamptz(3)
+  idempotencyKey String            @map("idempotency_key")
+  requestHash    String            @map("request_hash")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  resource       Resource          @relation(fields: [resourceId], references: [id])
+  user           User              @relation(fields: [userId], references: [id])
+  logEntries     LogEntry[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([resourceId, startsAt])
+  @@map("reservation")
+}
+
+/// Append-only: the API role may insert and read, never update or delete.
+model LogEntry {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  action        LogAction
+  actorId       String       @map("actor_id") @db.Uuid
+  resourceId    String?      @map("resource_id") @db.Uuid
+  reservationId String?      @map("reservation_id") @db.Uuid
+  startsAt      DateTime?    @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime?    @map("ends_at") @db.Timestamptz(3)
+  detail        String?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  actor         User         @relation(fields: [actorId], references: [id])
+  resource      Resource?    @relation(fields: [resourceId], references: [id])
+  reservation   Reservation? @relation(fields: [reservationId], references: [id])
+
+  @@index([createdAt])
+  @@map("log_entry")
+}
