@@ -27,5 +27,6 @@ export function formatView(view: View): string {
 
 export function windowOf(span: Span, date: Date): TimeRange {
   const startsAt = span === "week" ? startOfWeek(date) : startOfDay(date);
-  return { startsAt, endsAt: addDays(startsAt, span === "week" ? 7 : 1) };
+  // Midnight again, because a day may start at 01:00 when the clock goes forward.
+  return { startsAt, endsAt: startOfDay(addDays(startsAt, span === "week" ? 7 : 1)) };
 }

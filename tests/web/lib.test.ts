@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BoardResponse, LogEntry } from "@/lib/api.ts";
 import { freeGaps, nextFreeStart, suggestSlot } from "@/lib/availability.ts";
 import { itemStatus, toBoard } from "@/lib/board.ts";
@@ -84,6 +84,28 @@ describe("time scale", () => {
     const scale = buildScale(today, [], NOW);
     expect(placeRange({ startsAt: at("09:00", 30), endsAt: at("10:00", 30) }, scale)).toBeNull();
     expect(placeRange({ startsAt: at("14:00"), endsAt: FOREVER }, scale)).toEqual({ left: 0.5, width: 0.5 });
+  });
+});
+
+describe("the day the clock goes forward", () => {
+  const zone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "America/Santiago";
+  });
+  afterAll(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  // 5 September 2027 starts at 01:00: midnight does not exist.
+  it.each(["day", "week"] as const)("keeps the hours of the %s view", (span) => {
+    const sunday = new Date(2027, 8, 5, 12);
+    const window = windowOf(span, sunday);
+    expect(window.endsAt).toEqual(new Date(2027, 8, 6));
+    if (span === "week") expect(window.startsAt).toEqual(new Date(2027, 7, 30));
+    const scale = buildScale(window, [], sunday);
+    const nine = new Date(2027, 8, 5, 9);
+    expect(timeAt(positionOf(nine, scale) + 0.001, scale, 60)).toEqual(nine);
   });
 });
 

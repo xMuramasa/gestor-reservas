@@ -26,7 +26,7 @@ export function addDays(date: Date, days: number): Date {
 }
 
 /** Weeks start on Monday. */
-export const startOfWeek = (date: Date) => addDays(startOfDay(date), -((date.getDay() + 6) % 7));
+export const startOfWeek = (date: Date) => startOfDay(addDays(date, -((date.getDay() + 6) % 7)));
 
 /** Rounded because a day has 23 or 25 hours when the clock changes. */
 export const daysBetween = (from: Date, to: Date) =>

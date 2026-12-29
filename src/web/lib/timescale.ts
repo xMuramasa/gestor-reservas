@@ -51,7 +51,7 @@ export function timeAt(
   const day = Math.floor(x);
   const minutes = (firstHour + (x - day) * (lastHour - firstHour)) * 60;
   const result = addDays(window.startsAt, day);
-  result.setMinutes(Math.floor(minutes / step) * step);
+  result.setHours(0, Math.floor(minutes / step) * step);
   return result;
 }
 
