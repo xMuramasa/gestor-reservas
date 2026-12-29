@@ -13,7 +13,7 @@ Escribí los prompts en inglés. Aquí solo corregí ortografía, puntuación, g
 |---|---|---|
 | Hermes Agent | Claude Opus 5.6 | Conducir el trabajo: preguntas, modelo, API, Docker, pruebas, documentos y revisión |
 | Claude Code | Claude Opus 5.6 | Prototipo HTML del tablero y, a partir de él, las pantallas en React |
-| Codex CLI | GPT-6.3 Astra | Revisar el código sin conocer la conversación, en modo de solo lectura, y la redacción de este documento |
+| Codex CLI | GPT-6.3 Astra | Revisar el código sin conocer la conversación, en modo de solo lectura, y la redacción de los documentos |
 
 ## Prompts clave
 
@@ -80,8 +80,8 @@ Escribí los prompts en inglés. Aquí solo corregí ortografía, puntuación, g
 
 Afirmó que el bloqueo de fila solo servía para dar mejores mensajes, porque la restricción ya evitaba la doble reserva. Una prueba
 que se salta el bloqueo a propósito quedó detenida más de 30 segundos. El registro de Postgres mostró 49 *deadlocks*: las
-inserciones simultáneas se esperaban unas a otras al revisar la restricción, y Postgres tarda un segundo en resolver cada caso. Nunca hubo
-doble reserva, pero en producción se habría visto como una aplicación congelada.
+inserciones simultáneas se esperaban unas a otras al revisar la restricción, y Postgres tarda un segundo en resolver cada caso.
+Nunca hubo doble reserva, pero en producción se habría visto como una aplicación congelada.
 
 **Cambio:** el bloqueo pasó a ser parte del diseño, y la prueba que lo demuestra quedó en la suite.
 
@@ -123,17 +123,20 @@ formulario. En cuanto al resto:
 - Ítems con el mismo nombre cambiaban de lugar al actualizarse el tablero. El error surgió al permitir nombres repetidos y solo se
   vio usando la aplicación en un navegador.
 - En el teléfono, una notificación tapaba el botón para guardar un ítem.
-- La suite en Docker mostraba 21 pruebas aprobadas de 118: las demás no llegaban a ejecutarse, porque una dependencia no funciona
-  en Bun. Ahora corre en Node.
+- La suite en Docker mostraba 21 pruebas aprobadas de las 118 que había entonces: las demás no llegaban a ejecutarse, porque una
+  dependencia no funciona en Bun. Ahora corre en Node.
 - Una prueba de navegador pasaba sola y fallaba después de las de base de datos, el orden que indica el README. Con más de un ítem
   pendiente de liberación, presionaba el botón "Resolver" de otro. La IA culpó primero a la velocidad del equipo. Ahora cada botón
   nombra su ítem, lo que también ayuda a quienes usan un lector de pantalla.
+- La IA dejó las notas del proceso fuera del repositorio. Lo hice notar al revisar, y de ahí salió [docs/SPEC.md](docs/SPEC.md). Otra
+  revisión sin contexto encontró que varias afirmaciones de ese documento eran más amplias que sus pruebas, y que el tablero se
+  corría una hora el día en que se adelanta el reloj. Se corrigieron ambas cosas.
 
 ## Cómo se verificó
 
 - **Experimento previo**, con código desechable: 100 solicitudes HTTP simultáneas contra tres variantes. Sin restricción se crearon
   entre 19 y 20 reservas; con ella, siempre 1.
-- **118 pruebas** de reglas, componentes y API contra un Postgres real, y **8 de navegador**. Una de ellas hace que dos personas
+- **121 pruebas** de reglas, componentes y API contra un Postgres real, y **8 de navegador**. Una de ellas hace que dos personas
   confirmen en el mismo instante; otra reintenta después de perder la respuesta del servidor.
 - **`docker compose run --build --rm race`:** 50 usuarios por HTTP y un solo ganador.
 - **Dos computadores en la misma red** pidiendo el mismo ítem en el mismo instante, 30 solicitudes cada uno: un ganador en cada una

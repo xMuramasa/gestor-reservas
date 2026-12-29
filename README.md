@@ -6,6 +6,7 @@ choques, incluso si dos personas confirman en el mismo instante.
 ![Tablero con los ítems y sus reservas](docs/tablero.png)
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): decisiones de diseño, modelo de datos y cómo se evita la doble reserva.
+- [docs/SPEC.md](docs/SPEC.md): requisitos con sus pruebas, decisiones y etapas del desarrollo.
 - [AI_LOG.md](AI_LOG.md): cómo se usó la IA, qué se le corrigió y cómo se verificó.
 
 ## Levantar
