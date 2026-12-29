@@ -80,8 +80,7 @@ test("an overdue maintenance blocks the item until an admin releases it", async 
   await expect(user.getByRole("button", { name: `Reservar ${item.label}` })).toBeDisabled();
 
   await admin.goto("/#/dia");
-  const alert = admin.locator("div").filter({ hasText: `${item.label}: pendiente de liberación` });
-  await alert.getByRole("button", { name: "Resolver" }).last().click();
+  await admin.getByRole("button", { name: `Resolver ${item.label}` }).click();
   await admin.getByRole("button", { name: "Liberar" }).click();
   await expect(admin.getByText(`${item.label} quedó disponible`)).toBeVisible();
   await expect(user.getByRole("button", { name: `Reservar ${item.label}` })).toBeEnabled({ timeout: 10_000 });

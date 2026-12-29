@@ -1,15 +1,16 @@
 # Registro de uso de IA
 
-Casi todo el código y los documentos los escribió la IA. Las decisiones de alcance, modelo y producto son mías: respondí tres
-rondas de preguntas antes de que se escribiera código, revisé el modelo de datos antes de construir la interfaz y la probé en un
-prototipo. Este registro sale de las notas tomadas durante el trabajo. Los prompts están en inglés, tal como los escribí.
+Casi todo el código y los documentos los escribió la IA, incluido este registro. Las decisiones de alcance, modelo y producto las
+tomé yo, unas veces aceptando su recomendación y otras cambiándola: respondí tres rondas de preguntas antes de que empezara la
+aplicación y corregí el modelo de datos antes de construir la interfaz. El registro sale de las notas tomadas durante el trabajo.
+Los prompts están en inglés, tal como los escribí.
 
 ## Herramientas
 
 | Herramienta | Modelo | Para qué |
 |---|---|---|
 | Hermes Agent | Claude Opus 5.6 | Conducir el trabajo: preguntas, modelo, API, Docker, pruebas, documentos y revisión |
-| Claude Code | Claude Opus 5.6 | Prototipo HTML del tablero y, con ese prototipo aprobado, las pantallas en React |
+| Claude Code | Claude Opus 5.6 | Prototipo HTML del tablero y, a partir de él, las pantallas en React |
 | Codex CLI | GPT-6.3 Astra | Revisar el código sin conocer la conversación, en modo de solo lectura |
 
 ## Prompts clave
@@ -100,7 +101,8 @@ referencian. Se reprodujo en Postgres antes de aceptarlo.
 ### Lo que no se aceptó de la revisión independiente
 
 Reportó 8 hallazgos. Se corrigieron cuatro: el registro, una lectura del tablero en dos consultas que podía mezclar dos momentos,
-las extensiones rechazadas que no quedaban registradas y un tope arbitrario de 500 reservas afectadas. En los otros:
+las extensiones rechazadas que no quedaban registradas y un tope arbitrario de 500 reservas afectadas. También pedía registrar las
+solicitudes inválidas, como una fecha pasada: siguen fuera, porque el registro es de choques entre personas. En los otros:
 
 - **Confirmar una mantención cuando una de las reservas mostradas ya se canceló.** Pedía volver a preguntar. No hace falta: lo que
   queda es parte de lo que el administrador ya aceptó. Una prueba deja escrito que es a propósito.
@@ -116,6 +118,9 @@ las extensiones rechazadas que no quedaban registradas y un tope arbitrario de 5
 - En el teléfono, una notificación tapaba el botón para guardar un ítem.
 - La suite en Docker mostraba 21 pruebas aprobadas de 118: las demás no llegaban a ejecutarse, porque una dependencia no funciona
   en Bun. Ahora corre en Node.
+- Una prueba de navegador pasaba sola y fallaba después de las de base de datos, el orden que indica el README. Con más de un ítem
+  pendiente de liberación, apretaba el botón "Resolver" de otro. La IA culpó primero a la velocidad del equipo. Ahora cada botón
+  nombra su ítem, lo que también ayuda a quien usa lector de pantalla.
 
 ## Cómo se verificó
 
@@ -126,4 +131,4 @@ las extensiones rechazadas que no quedaban registradas y un tope arbitrario de 5
 - **`docker compose run --rm race`:** 50 usuarios por HTTP y un solo ganador.
 - **Dos computadores en la misma red** pidiendo el mismo ítem en el mismo instante, 30 solicitudes cada uno: un ganador en cada una
   de las 4 rondas.
-- **Revisión en navegador** en tamaño de escritorio y de teléfono, mirando capturas y no solo resultados.
+- **Revisión en navegador**, hecha por la IA, en tamaño de escritorio y de teléfono, mirando capturas y no solo resultados.

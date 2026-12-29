@@ -37,6 +37,7 @@ export function PendingAlerts({ items, now, isAdmin, onResolve }: PendingAlertsP
         {isAdmin && (
           <Button
             variant="outline"
+            aria-label={`Resolver ${itemLabel(item)}`}
             className="text-foreground max-md:w-full"
             onClick={(event) => onResolve(current, event.currentTarget)}
           >
