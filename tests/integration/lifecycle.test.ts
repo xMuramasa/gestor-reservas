@@ -144,6 +144,7 @@ describe("maintenance pending release", () => {
     const endsAt = inHours(4);
     expect((await boss.request("POST", path, { endsAt })).body.error.code).toBe("DISPLACEMENT_REQUIRED");
     const agreed = { endsAt, displace: [later.id], reason: "Falta un repuesto" };
+    expect((await user.request("POST", path, agreed)).status).toBe(403);
     expect((await boss.request("POST", path, agreed)).status).toBe(200);
     expect((await stateOf(user, resource.id)).state).toBe("IN_MAINTENANCE");
     expect(await overlappingPairs(resource.id)).toBe(0);
@@ -176,9 +177,14 @@ describe("access", () => {
     const [resource, user] = [await newResource(), await newUser()];
     const { body } = await book(user, resource.id, inHours(1), inHours(2));
     // The foreign keys cascade, with the owner's permissions, to entries this role cannot update itself.
-    const renamed = db.reservation.update({ where: { id: body.id }, data: { id: randomUUID() } });
-    await expect(renamed).rejects.toThrow(/permission denied/);
-    expect(await db.logEntry.count({ where: { reservationId: body.id } })).toBe(1);
+    const data = { id: randomUUID() };
+    const denied = /permission denied/;
+    await expect(db.reservation.update({ where: { id: body.id }, data })).rejects.toThrow(denied);
+    await expect(db.resource.update({ where: { id: resource.id }, data })).rejects.toThrow(denied);
+    await expect(db.user.update({ where: { id: user.id }, data })).rejects.toThrow(denied);
+    await expect(db.resource.delete({ where: { id: resource.id } })).rejects.toThrow(denied);
+    const entry = { reservationId: body.id, resourceId: resource.id, actorId: user.id };
+    expect(await db.logEntry.count({ where: entry })).toBe(1);
   });
 
   it("connects with a role that cannot rewrite the log, delete reservations or change tables", async () => {

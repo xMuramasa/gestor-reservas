@@ -21,6 +21,8 @@ describe("items", () => {
     const { body } = await user.request("GET", `/board?${query}`);
     const stored = body.resources.find((r: { id: string }) => r.id === first.body.id);
     expect(stored.metadata).toEqual(red);
+    const other = body.resources.find((r: { id: string }) => r.id === second.body.id);
+    expect(other.metadata).toEqual([{ label: "Color", value: "Azul" }]);
     // Equal names keep one order, or their rows would swap places as the board refreshes.
     const ids = body.resources
       .filter((r: { name: string }) => r.name === "Auto Javier")

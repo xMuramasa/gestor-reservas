@@ -28,6 +28,7 @@ describe("searchItems", () => {
     ["one missing letter", "camoneta", [truck]],
     ["one extra letter", "javvier", [car]],
     ["two swapped letters, still typing", "camoine", [truck]],
+    ["one typo in each word", "javeir rojp", [car]],
     ["every word has to match", "javier blanco", []],
     ["a short word gets no correction", "sal andez xy", []],
   ])("%s", (_, query, expected) => expect(searchItems(all, query)).toEqual(expected));
