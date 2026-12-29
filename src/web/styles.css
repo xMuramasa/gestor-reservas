@@ -69,7 +69,7 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-sm text-foreground;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -79,5 +79,66 @@
     @apply font-sans;
     color-scheme: light;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* What a booking looks like in the bars, the phone strip and the legend. Maintenance is always striped. */
+  [class*="tone-"] {
+    border-color: var(--tone-border);
+    background: var(--tone-background);
+    color: var(--tone-foreground);
+  }
+  .tone-usage {
+    --tone-background: #e4f0f5;
+    --tone-foreground: var(--primary);
+    --tone-border: #86b6c7;
+  }
+  .tone-usage-running {
+    --tone-background: var(--primary);
+    --tone-foreground: #fff;
+    --tone-border: var(--primary);
+  }
+  .tone-usage-ended {
+    --tone-background: #fafafa;
+    --tone-foreground: var(--muted-foreground);
+    --tone-border: #d4d4d4;
+  }
+  .tone-maintenance {
+    --tone-background: repeating-linear-gradient(135deg, #f2f2f2 0 6px, #dedede 6px 8px);
+    --tone-foreground: #404040;
+    --tone-border: #8f8f8f;
+  }
+  .tone-maintenance-running {
+    --tone-background: repeating-linear-gradient(135deg, #404040 0 6px, #5c5c5c 6px 8px);
+    --tone-foreground: #fff;
+    --tone-border: #404040;
+  }
+  .tone-maintenance-ended {
+    --tone-background: repeating-linear-gradient(135deg, #fafafa 0 6px, #ebebeb 6px 8px);
+    --tone-foreground: var(--muted-foreground);
+    --tone-border: #d4d4d4;
+  }
+  .tone-pending {
+    --tone-background: var(--warning-tint);
+    --tone-foreground: var(--warning-foreground);
+    --tone-border: var(--warning);
+  }
+
+  /* One line per column. The element sets --columns. */
+  .time-grid {
+    background-image: linear-gradient(to right, var(--grid-line, var(--border)) 1px, transparent 1px);
+    background-position: -1px 0;
+    background-size: calc(100% / var(--columns)) 100%;
+  }
+}
+
+/* Outside any layer, so it wins over every utility. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none;
+    transition: none;
   }
 }
