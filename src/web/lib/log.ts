@@ -14,6 +14,13 @@ const ACTION_TEXT: Record<LogEntry["action"], string> = {
   MAINTENANCE_RELEASED: "Liberó ítem",
 };
 
+/** Where the general text would call a maintenance a booking. */
+const MAINTENANCE_TEXT: Partial<typeof ACTION_TEXT> = {
+  RESERVATION_CREATED: "Programó mantención",
+  RESERVATION_CANCELLED: "Canceló mantención",
+  RESERVATION_FINISHED: "Finalizó mantención",
+};
+
 const REJECTION_TEXT: Record<string, string> = {
   OVERLAP: "El horario ya estaba ocupado.",
   PENDING_RELEASE: "Mantención pendiente de liberación.",
@@ -40,7 +47,9 @@ function describeDetail({ action, detail, ...entry }: LogEntry): string {
 }
 
 export const describeLogEntry = (entry: LogEntry) => ({
-  action: ACTION_TEXT[entry.action],
+  action:
+    (entry.reservation?.kind === "MAINTENANCE" && MAINTENANCE_TEXT[entry.action]) ||
+    ACTION_TEXT[entry.action],
   item: entry.resource
     ? itemLabel({ name: entry.resource.name, metadata: entry.resource.metadata as Metadata })
     : "",

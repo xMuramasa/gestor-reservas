@@ -21,6 +21,11 @@ describe("items", () => {
     const { body } = await user.request("GET", `/board?${query}`);
     const stored = body.resources.find((r: { id: string }) => r.id === first.body.id);
     expect(stored.metadata).toEqual(red);
+    // Equal names keep one order, or their rows would swap places as the board refreshes.
+    const ids = body.resources
+      .filter((r: { name: string }) => r.name === "Auto Javier")
+      .map((r: { id: string }) => r.id);
+    expect(ids).toEqual([...ids].sort());
   });
 
   it("accepts an item without fields", async () => {

@@ -7,7 +7,8 @@ export async function loadBoard(db: Db, from: Date, to: Date) {
   const now = new Date();
   const [resources, upcoming] = await Promise.all([
     db.resource.findMany({
-      orderBy: [{ category: "asc" }, { name: "asc" }],
+      // Names repeat: without the id, equal ones could swap places between two refreshes.
+      orderBy: [{ category: "asc" }, { name: "asc" }, { id: "asc" }],
       select: {
         id: true,
         name: true,

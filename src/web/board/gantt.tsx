@@ -30,7 +30,7 @@ export function Gantt({ items, scale, now, onOpen, onBook }: GanttProps) {
   return (
     <section aria-label="Calendario por ítem" className="overflow-x-auto rounded-lg border">
       <div
-        className="relative isolate min-w-[900px] [--label-width:232px] max-[1080px]:[--label-width:208px]"
+        className="relative isolate min-w-[900px] [--label-width:248px] max-[1080px]:[--label-width:208px]"
         style={{ "--columns": columns.length, "--now": nowPosition } as CSSProperties}
       >
         <div className={cn(ROW, "h-12")}>

@@ -3,11 +3,12 @@ import { addDays, dayKey, fromDayAndTime, startOfDay, startOfWeek, type TimeRang
 export type Span = "day" | "week";
 
 /** What the URL hash holds, so a reload keeps the view. A null date follows today, also past midnight. */
-export type View = { page: "log" } | { page: "board"; span: Span; date: Date | null };
+export type View = { page: "items" } | { page: "log" } | { page: "board"; span: Span; date: Date | null };
 
 const SPAN_SLUG: Record<Span, string> = { day: "dia", week: "semana" };
 
 export function parseView(hash: string): View {
+  if (hash === "#/items") return { page: "items" };
   if (hash === "#/registro") return { page: "log" };
   const [, slug, day] = hash.match(/^#\/(dia|semana)(?:\/(\d{4}-\d{2}-\d{2}))?$/) ?? [];
   const date = day ? fromDayAndTime(day, "00:00") : null;
@@ -19,6 +20,7 @@ export function parseView(hash: string): View {
 }
 
 export function formatView(view: View): string {
+  if (view.page === "items") return "#/items";
   if (view.page === "log") return "#/registro";
   return `#/${SPAN_SLUG[view.span]}${view.date ? `/${dayKey(view.date)}` : ""}`;
 }

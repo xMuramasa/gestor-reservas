@@ -1,4 +1,4 @@
-import { ChartGanttIcon, ListIcon, LogOutIcon } from "lucide-react";
+import { ChartGanttIcon, ListIcon, LogOutIcon, PackageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -14,6 +14,7 @@ const PAGES = [
     label: "Tablero",
     icon: ChartGanttIcon,
   },
+  { page: "items", href: formatView({ page: "items" }), label: "Ítems", icon: PackageIcon },
   { page: "log", href: formatView({ page: "log" }), label: "Registro", icon: ListIcon },
 ] as const;
 
@@ -23,9 +24,9 @@ export function AppHeader({ me, page }: { me: Me; page: View["page"] }) {
   return (
     <header className="flex items-center gap-x-6 gap-y-2 border-b px-6 py-2.5 max-md:flex-wrap max-md:px-4 max-md:py-2">
       <span className="text-base font-semibold tracking-tight whitespace-nowrap">Gestor de reservas</span>
-      {isAdmin && (
-        <nav aria-label="Principal" className="flex gap-1 max-md:order-last max-md:w-full">
-          {PAGES.map(({ page: target, href, label, icon: Icon }) => (
+      <nav aria-label="Principal" className="flex gap-1 max-md:order-last max-md:w-full">
+        {PAGES.filter(({ page: target }) => isAdmin || target !== "log").map(
+          ({ page: target, href, label, icon: Icon }) => (
             <a
               key={target}
               href={href}
@@ -35,9 +36,9 @@ export function AppHeader({ me, page }: { me: Me; page: View["page"] }) {
               {label}
               <Icon aria-hidden />
             </a>
-          ))}
-        </nav>
-      )}
+          ),
+        )}
+      </nav>
       <div className="ml-auto flex min-w-0 items-center gap-2">
         <span className="truncate">{me.username}</span>
         {isAdmin && (

@@ -43,7 +43,7 @@ describe("format", () => {
 
 describe("view", () => {
   it("survives a round trip through the URL", () => {
-    for (const hash of ["#/registro", "#/dia", "#/semana/2026-12-29"]) {
+    for (const hash of ["#/items", "#/registro", "#/dia", "#/semana/2026-12-29"]) {
       expect(formatView(parseView(hash))).toBe(hash);
     }
   });
@@ -241,6 +241,7 @@ describe("log", () => {
       resourceId: ITEM_ID,
       resource: { name: "MacBook Pro 14", metadata: item().metadata },
       reservationId: null,
+      reservation: null,
       startsAt: null,
       endsAt: at("12:00").toISOString(),
       detail: "OVERLAP",

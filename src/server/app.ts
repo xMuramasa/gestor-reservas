@@ -124,6 +124,7 @@ export function createApp(db: Db, options: { secureCookie: boolean }) {
         include: {
           actor: { select: { username: true } },
           resource: { select: { name: true, metadata: true } },
+          reservation: { select: { kind: true } },
         },
       });
       return c.json({ entries, nextBefore: entries.length === LOG_PAGE ? entries.at(-1)?.id : null });
