@@ -47,6 +47,8 @@ export const createReservationSchema = z
     message: "maintenance needs a reason",
   });
 
+export const idSchema = z.object({ id: z.uuid() });
+
 export const cancelSchema = z.object({ reason: reason.optional() });
 
 export const extendSchema = z.object({

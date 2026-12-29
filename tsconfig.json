@@ -13,8 +13,16 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["bun"],
+    "types": ["bun", "vite/client"],
     "paths": { "@/*": ["./src/web/*"], "@shared/*": ["./src/shared/*"] }
   },
-  "include": ["src", "scripts", "tests", "prisma.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "scripts",
+    "tests",
+    "prisma.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts"
+  ]
 }

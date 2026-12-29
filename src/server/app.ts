@@ -5,6 +5,7 @@ import {
   createReservationSchema,
   createResourceSchema,
   extendSchema,
+  idSchema,
   logQuerySchema,
   usernameSchema,
 } from "@shared/schemas.ts";
@@ -20,7 +21,6 @@ import { AppError, isUniqueViolation } from "./errors.ts";
 import { createReservations } from "./reservations.ts";
 
 const LOG_PAGE = 100;
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 const validate = <T extends ZodType, K extends keyof ValidationTargets>(target: K, schema: T) =>
   zValidator(target, schema, (result) => {
@@ -88,17 +88,27 @@ export function createApp(db: Db, options: { secureCookie: boolean }) {
       if (replayed) c.header("Idempotent-Replayed", "true");
       return c.json(reservation, replayed ? 200 : 201);
     })
-    .post(`/reservations/:id{${UUID}}/cancel`, validate("json", cancelSchema), async (c) =>
-      c.json(await reservations.cancel(c.get("viewer"), c.req.param("id"), c.req.valid("json").reason)),
+    .post(
+      "/reservations/:id/cancel",
+      validate("param", idSchema),
+      validate("json", cancelSchema),
+      async (c) =>
+        c.json(
+          await reservations.cancel(c.get("viewer"), c.req.valid("param").id, c.req.valid("json").reason),
+        ),
     )
-    .post(`/reservations/:id{${UUID}}/finish`, async (c) =>
-      c.json(await reservations.finish(c.get("viewer"), c.req.param("id"))),
+    .post("/reservations/:id/finish", validate("param", idSchema), async (c) =>
+      c.json(await reservations.finish(c.get("viewer"), c.req.valid("param").id)),
     )
-    .post(`/reservations/:id{${UUID}}/extend`, validate("json", extendSchema), async (c) =>
-      c.json(await reservations.extend(c.get("viewer"), c.req.param("id"), c.req.valid("json"))),
+    .post(
+      "/reservations/:id/extend",
+      validate("param", idSchema),
+      validate("json", extendSchema),
+      async (c) =>
+        c.json(await reservations.extend(c.get("viewer"), c.req.valid("param").id, c.req.valid("json"))),
     )
-    .post(`/reservations/:id{${UUID}}/release`, async (c) =>
-      c.json(await reservations.release(c.get("viewer"), c.req.param("id"))),
+    .post("/reservations/:id/release", validate("param", idSchema), async (c) =>
+      c.json(await reservations.release(c.get("viewer"), c.req.valid("param").id)),
     )
     .get("/log", auth.requireAdmin, validate("query", logQuerySchema), async (c) => {
       const { filter, before } = c.req.valid("query");
